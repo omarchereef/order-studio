@@ -22,6 +22,7 @@ jobs:
           $nsis = "C:\Program Files (x86)\NSIS\makensis.exe"
           if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress }
           & $nsis -V2 "-DVERSION=3.0.0" "-DSRC=$PWD\dist\Order Studio" "-DOUT=$PWD\dist\new.exe" build\installer.nsi
+          if ($LASTEXITCODE) { exit 1 }
           gh release download v2.3.1 -p OrderStudio-Setup-2.3.1-x64.exe -O dist/old.exe
       - name: Measure
         run: ./.github/measure.ps1

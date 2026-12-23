@@ -15,8 +15,8 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 BrandingText "Order Studio ${VERSION}"
 
-!define MUI_ICON "${__FILEDIR__}\..\assets\icon.ico"
-!define MUI_UNICON "${__FILEDIR__}\..\assets\icon.ico"
+!define MUI_ICON "..\assets\icon.ico"
+!define MUI_UNICON "..\assets\icon.ico"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Launch Order Studio"
