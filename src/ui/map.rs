@@ -621,7 +621,7 @@ pub fn WorkMap() -> Element {
                     opt_icon("all", t("everything"), "layers"), opt_icon("clients", t("clients"), "users"), opt_icon("projects", t("projects"), "briefcase"), opt_icon("tasks", t("tasks"), "list-todo"), opt_icon("notes", t("notes"), "sticky-note"),
                 ] }
                 button { onclick: move |_| done.set(!done.on()), class: "h-9 px-3 rounded-xl flex items-center gap-1.5 text-xs font-semibold transition-colors", class: if done.on() { "bg-brand-soft text-brand-ink" } else { "bg-soft dark:bg-card text-ink-3 hover:text-ink" }, Icon { n: "check-check", s: 14.0 } {t("showCompleted")} }
-                span { class: "ms-auto flex items-center gap-3 text-[11px] text-ink-3",
+                span { class: "ms-auto hidden xl:flex items-center gap-3 text-[11px] text-ink-3",
                     span { class: "flex items-center gap-1", Icon { n: "mouse-pointer-2", s: 12.0 } {t("mapHintSelect")} }
                     span { class: "flex items-center gap-1", Icon { n: "hand", s: 12.0 } {t("mapHintPan")} }
                 }

@@ -6,7 +6,7 @@ on:
 jobs:
   measure:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 70
     defaults: { run: { shell: pwsh } }
     env:
       GH_TOKEN: ${{ github.token }}
@@ -14,8 +14,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Installers
         run: |
-          while ((gh run view 51388232402 --json status -q .status) -ne 'completed') { Start-Sleep 15 }
-          gh run download 51388232402 -n OrderStudio-windows -D dist/a
+          do { Start-Sleep 20; $run = gh run list --workflow build.yml --commit ${{ github.sha }} --json databaseId,status -q '.[0]' | ConvertFrom-Json } while ($run.status -ne 'completed')
+          gh run download $run.databaseId -n OrderStudio-windows -D dist/a
           Copy-Item dist/a/OrderStudio-Setup-x64.exe dist/new.exe
           Expand-Archive dist/a/OrderStudio-Portable-x64.zip dist/portable
           gh release download v2.3.1 -p OrderStudio-Setup-2.3.1-x64.exe -O dist/old.exe

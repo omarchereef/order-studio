@@ -221,7 +221,7 @@ pub fn InvoicePage(id: i64) -> Element {
                 button { class: "btn btn-primary h-11 min-w-[120px]", onclick: move |_| { save(); }, Icon { n: "save" } {t("save")} }
             }
             if setup { button { onclick: move |_| settings_open.set(true), class: "w-full mb-6 flex items-center gap-3 p-3.5 ps-4 rounded-2xl bg-brand-soft text-brand-ink text-sm font-semibold text-start", Icon { n: "stamp", s: 18.0 } {t("invoiceSetupHint")} } }
-            div { class: "grid grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-8 items-start",
+            div { class: "grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-8 items-start",
                 div { class: "space-y-6",
                     div { class: "surface p-6 grid grid-cols-2 gap-4",
                         Field { label: format!("{} *", t("client")), class: "col-span-2", Select { value: inv.link("client_id").map(|i| i.to_string()).unwrap_or_default(), choices: client_choices(), placeholder: t("selectClient"), onchange: pick_client } }

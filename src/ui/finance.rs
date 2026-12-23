@@ -125,13 +125,13 @@ pub fn Finance() -> Element {
         Page {
             PageHeader { eyebrow: t("financialPerformance"), title: t("financeOverview"), subtitle: t("financeSub"),
                 actions: rsx! { button { class: "btn btn-primary h-11", onclick: move |_| create("payment"), Icon { n: "plus", s: 18.0 } {t("recordPayment")} } } }
-            div { class: "grid grid-cols-4 gap-5",
+            div { class: "grid grid-cols-2 xl:grid-cols-4 gap-5",
                 Stat { icon: "wallet", tone: "ok", label: t("totalIncome"), value: fmt::money(income.round()), sub: trend }
                 Stat { icon: "hourglass", tone: "warn", label: t("pendingPayments"), value: fmt::money(stats.n("pendingPayments").round()), sub: tr!("nPayments", n = count("Pending")) }
                 Stat { icon: "trending-up", hero: true, label: t("portfolioValue"), value: fmt::money(portfolio.round()), sub: tr!("collectedPct", n = if portfolio > 0.0 { (income / portfolio * 100.0).round() } else { 0.0 }) }
                 Stat { icon: "alert-triangle", tone: "bad", label: t("overduePayments"), value: fmt::money(stats.n("overduePayments").round()), sub: tr!("nPayments", n = count("Overdue")) }
             }
-            div { class: "grid grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] gap-6 mt-8",
+            div { class: "grid xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] gap-6 mt-8",
                 div { class: "rounded-[32px] bg-soft/80 dark:bg-card p-7",
                     div { class: "flex items-center justify-between mb-6",
                         div { h3 { class: "font-display text-xl font-extrabold tracking-tight text-ink", {t("revenueTrends")} } p { class: "text-xs text-ink-3 mt-0.5", {t(range)} " · " {fmt::money(total)} } }
@@ -164,7 +164,7 @@ pub fn Finance() -> Element {
             if !best.is_empty() {
                 div { class: "mt-8 surface p-7",
                     h3 { class: "font-display text-xl font-extrabold tracking-tight text-ink mb-5", {t("topClients")} }
-                    div { class: "grid grid-cols-5 gap-4",
+                    div { class: "grid grid-cols-3 xl:grid-cols-5 gap-4",
                         for (i, c) in best.into_iter().take(5).enumerate() {
                             div { key: "{c.id()}", class: "p-4 rounded-2xl bg-soft relative overflow-hidden",
                                 span { class: "absolute top-3 end-4 font-display text-3xl font-extrabold text-ink/5", "#{i + 1}" }

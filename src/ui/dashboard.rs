@@ -197,7 +197,7 @@ fn content_widgets() -> [Element; 3] {
     next.sort_by_key(|c| fmt::date_key(c.s("publish_date")));
     let none = all.is_empty();
     [
-        rsx! { div { class: "grid grid-cols-4 gap-5",
+        rsx! { div { class: "grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-5",
             Stat { icon: "clapperboard", tone: "violet", label: t("inProgress"), value: going.to_string(), sub: tr!("nIdeas", n = ideas) }
             Stat { icon: "calendar-days", tone: "warn", label: t("thisWeek"), value: week.to_string(), sub: t("toPublish") }
             Stat { icon: "check-check", tone: "ok", label: t("published"), value: published.to_string() }
@@ -227,7 +227,7 @@ fn shop_widgets() -> [Element; 3] {
     let orders = orders();
     let low = children(&stats, "lowStock");
     [
-        rsx! { div { class: "grid grid-cols-4 gap-5",
+        rsx! { div { class: "grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-5",
             Stat { icon: "shopping-bag", tone: "info", label: t("openOrders"), value: stats.i("open").to_string(), sub: tr!("nTotal", n = stats.i("orders")) }
             Stat { icon: "wallet", tone: "ok", label: t("salesThisMonth"), value: fmt::money(stats.n("monthSales").round()) }
             Stat { icon: "shopping-cart", tone: "warn", label: t("expensesModule"), value: fmt::money(stats.n("expenses").round()) }
@@ -379,7 +379,7 @@ pub fn Dashboard() -> Element {
     if let Some([stats, ..]) = &made { put("contentStats", t("statsWidget"), 12, 4, stats.clone()) }
     if has("orders") && let Some([stats, ..]) = &shop { put("salesStats", t("statsWidget"), 12, 4, stats.clone()) }
     if has("projects") {
-        put("stats", t("statsWidget"), 12, 4, rsx! { div { class: "grid grid-cols-4 gap-5",
+        put("stats", t("statsWidget"), 12, 4, rsx! { div { class: "grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-5",
             Stat { icon: "briefcase", tone: "info", label: t("activeProjects"), value: active.len().to_string(), sub: tr!("ofTotal", n = projects.len()) }
             Stat { icon: "list-todo", tone: "warn", label: t("openTasks"), value: open.len().to_string(), sub: tr!("dueThisWeek", n = week) }
             Stat { icon: "users", tone: "violet", label: t("clients"), value: clients.len().to_string(), sub: tr!("nActive", n = busy.len()) }
@@ -455,7 +455,7 @@ pub fn Dashboard() -> Element {
         Page {
             PageHeader { eyebrow: fmt::date_long(fmt::today()), title: hello, subtitle: if has("projects") { tr!("dashSubtitle", tasks = week, projects = active.len()) } else { ws.s("name").to_owned() },
                 actions: rsx! {
-                    button { class: "btn h-11", class: if editing() { "btn-primary" } else { "btn-soft" }, title: t("customizeDashboard"), onclick: move |_| editing.toggle(), Icon { n: "sliders-horizontal", s: 17.0 } {t("customize")} }
+                    button { class: "btn h-11", class: if editing() { "btn-primary" } else { "btn-soft" }, title: t("customizeDashboard"), onclick: move |_| editing.toggle(), Icon { n: "sliders-horizontal", s: 17.0 } span { class: "hidden xl:inline", {t("customize")} } }
                     button { class: "btn btn-soft h-11", onclick: move |_| create("note"), Icon { n: "sticky-note", s: 17.0 } {t("quickNote")} }
                     if has("projects") { button { class: "btn btn-soft h-11", onclick: move |_| create("task"), Icon { n: "plus", s: 17.0 } {t("newTask")} } }
                     if has("content") { {main("content", t("newContent"))} }

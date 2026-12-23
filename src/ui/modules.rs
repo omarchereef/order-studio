@@ -267,7 +267,7 @@ pub fn Orders() -> Element {
     rsx! {
         Page {
             PageHeader { eyebrow: t("sales"), title: label("orders"), subtitle: t("ordersSub"), actions: actions(sel, "order", "newOrder") }
-            div { class: "grid grid-cols-4 gap-5 mb-8",
+            div { class: "grid grid-cols-2 xl:grid-cols-4 gap-5 mb-8",
                 Stat { icon: "shopping-bag", tone: "info", label: t("openOrders"), value: number(stats.n("open")).to_string(), sub: tr!("nTotal", n = number(stats.n("orders"))) }
                 Stat { icon: "trending-up", tone: "ok", label: t("salesThisMonth"), value: rounded(stats.n("monthSales")), sub: format!("{}: {}", t("allTime"), rounded(stats.n("sales"))) }
                 Stat { icon: "wallet", tone: "warn", label: t("expensesModule"), value: rounded(stats.n("expenses")) }

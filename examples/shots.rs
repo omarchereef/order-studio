@@ -17,8 +17,12 @@ use order_studio::session::Session;
 use order_studio::ui;
 use order_studio::ui::kit::{KeyPress, press_key};
 
-const W: u32 = 1440;
-const H: u32 = 900;
+static SIZE: std::sync::LazyLock<(u32, u32)> = std::sync::LazyLock::new(|| {
+    // `SIZE=1100x760`
+    let size = std::env::var("SIZE").unwrap_or_else(|_| "1440x900".into());
+    let (w, h) = size.split_once('x').expect("WIDTHxHEIGHT");
+    (w.parse().unwrap(), h.parse().unwrap())
+});
 
 struct Screen {
     doc: DioxusDocument,
@@ -108,7 +112,7 @@ fn main() {
     let session = Session::open(Paths::from_env()).unwrap_or_else(|e| panic!("{}", e.0));
     let pictures = ui::images::Pictures::new(session.paths.clone(), None);
     let mut doc = ui::document(session, pictures);
-    doc.inner.borrow_mut().set_viewport(Viewport::new(W, H, 1.0, ColorScheme::Light));
+    doc.inner.borrow_mut().set_viewport(Viewport::new(SIZE.0, SIZE.1, 1.0, ColorScheme::Light));
     doc.initial_build();
     let mut s = Screen { doc, start: Instant::now() };
     s.pump(300);
@@ -128,9 +132,9 @@ fn main() {
         s.doc.inner.borrow_mut().resolve(s.start.elapsed().as_secs_f64());
         let resolve = t.elapsed();
         let t = Instant::now();
-        let pixels = render_to_buffer::<VelloCpuImageRenderer, _>(|scene| blitz_paint::paint_scene(scene, &mut s.doc.inner.borrow_mut(), 1.0, W, H, 0, 0), W, H);
+        let pixels = render_to_buffer::<VelloCpuImageRenderer, _>(|scene| blitz_paint::paint_scene(scene, &mut s.doc.inner.borrow_mut(), 1.0, SIZE.0, SIZE.1, 0, 0), SIZE.0, SIZE.1);
         let name = format!("{out}/{i:02}{}-{}-{}.png", p[0].replace(['/', '?', '='], "_"), p.get(1).unwrap_or(&"en"), p.get(2).unwrap_or(&"light"));
-        image::save_buffer(&name, &pixels, W, H, image::ColorType::Rgba8).unwrap();
+        image::save_buffer(&name, &pixels, SIZE.0, SIZE.1, image::ColorType::Rgba8).unwrap();
         println!("{name} resolve {resolve:?} paint {:?}", t.elapsed());
     }
 }

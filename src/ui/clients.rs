@@ -395,7 +395,7 @@ pub fn ClientPage(id: i64) -> Element {
                     }
                 }
             }
-            div { class: "grid grid-cols-4 gap-5 mb-12",
+            div { class: "grid grid-cols-2 xl:grid-cols-4 gap-5 mb-12",
                 Stat { icon: "briefcase", tone: "info", label: t("totalProjects"), value: stats.i("totalProjects").to_string() }
                 Stat { icon: "flag", tone: "ok", label: t("active"), value: stats.i("activeProjects").to_string() }
                 Stat { icon: "wallet", tone: "violet", label: t("received"), value: fmt::money(stats.n("totalRevenue")) }

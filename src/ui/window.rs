@@ -4,9 +4,10 @@ use std::sync::Arc;
 use futures_util::StreamExt;
 use blitz_shell::{BlitzShellProxy, WindowConfig, create_default_event_loop};
 use dioxus_native::prelude::*;
-use dioxus_native::winit::dpi::{LogicalSize, PhysicalPosition};
+use dioxus_native::winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use dioxus_native::winit::event::{ElementState, WindowEvent};
 use dioxus_native::winit::icon::{Icon, RgbaIcon};
+use dioxus_native::winit::monitor::MonitorHandle;
 use dioxus_native::winit::keyboard::{Key as WKey, ModifiersState};
 use dioxus_native::winit::window::{ResizeDirection, Window, WindowAttributes};
 use dioxus_native::{Color, DioxusNativeApplication, DioxusNativeWindowRenderer, RendererOptions, use_window_event};
@@ -55,6 +56,31 @@ pub fn run(session: Session, asked: crate::instance::Asked) -> Res<()> {
     let config = WindowConfig::with_attributes(Box::new(doc), renderer, attributes);
     let app = DioxusNativeApplication::new(proxy, events, config);
     event_loop.run_app(app).map_err(|e| e.to_string().into())
+}
+
+/// Keep the window inside a screen: it may be larger than this one, or remembered on a screen that is gone.
+fn fit_screen(w: &dyn Window) {
+    /// Left free for the task bar, in logical pixels
+    const TASK_BAR: f64 = 48.0;
+    if w.is_maximized() { return; }
+    let (size, at) = (w.outer_size(), w.outer_position().unwrap_or_default());
+    let on = |m: &MonitorHandle| {
+        let (Some(p), Some(mode)) = (m.position(), m.current_video_mode()) else { return None };
+        Some((p, mode.size()))
+    };
+    // the screen that shows the title bar, or the main one
+    let middle = (at.x + size.width as i32 / 2, at.y + 20);
+    let shows = |(p, s): &(PhysicalPosition<i32>, PhysicalSize<u32>)| (p.x..p.x + s.width as i32).contains(&middle.0) && (p.y..p.y + s.height as i32).contains(&middle.1);
+    let mut screens = w.available_monitors().filter_map(|m| on(&m));
+    let found = screens.find(shows);
+    let Some((origin, screen)) = found.or_else(|| w.primary_monitor().and_then(|m| on(&m))) else { return };
+    let free = (screen.width as i32, screen.height as i32 - (TASK_BAR * w.scale_factor()) as i32);
+    let fitted = PhysicalSize::new(size.width.min(free.0 as u32), size.height.min(free.1 as u32));
+    let last = (origin.x + free.0 - fitted.width as i32, origin.y + free.1 - fitted.height as i32);
+    // in the middle of the main screen, or as near as possible to where it was
+    let place = if found.is_none() { PhysicalPosition::new((origin.x + last.0) / 2, (origin.y + last.1) / 2) } else { PhysicalPosition::new(at.x.min(last.0).max(origin.x), at.y.min(last.1).max(origin.y)) };
+    if fitted != size { let _ = w.request_surface_size(fitted.into()); }
+    if place != at { w.set_outer_position(place.into()); }
 }
 
 /// The window, when there is one (there is none in the tests).
@@ -122,6 +148,7 @@ fn remember(w: &dyn Window) {
 #[component]
 pub fn WindowEvents() -> Element {
     let mut mods = use_signal(ModifiersState::empty);
+    use_hook(|| if let Some(w) = window() { fit_screen(&*w) });
     // the app was started again: show this window
     use_future(|| async {
         let Some(mut asked) = ASKED.take() else { return };
