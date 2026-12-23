@@ -202,6 +202,23 @@ impl BaseDocument {
 }
 
 impl LayoutPassState<'_> {
+    /// Lay out the text of an input in the width of its content box.
+    fn fit_text_input(&mut self, node_id: taffy::NodeId, width: f32, parent_width: Option<f32>) {
+        let pb = {
+            let style = self.node_from_id(node_id).layout_style();
+            style.padding().resolve_or_zero(parent_width, resolve_calc_value)
+                + style.border().resolve_or_zero(parent_width, resolve_calc_value)
+        };
+        let content_width = (width - pb.horizontal_axis_sum()).max(0.0);
+        let doc = &mut *self.doc;
+        let scale = doc.viewport.scale();
+        let node = &mut doc.nodes[dom_node_id(node_id)];
+        if let Some(input) = node.data.downcast_element_mut().and_then(|el| el.text_input_data_mut()) {
+            input.editor.set_width(Some(content_width * scale));
+            input.editor.refresh_layout(&mut doc.font_ctx.lock().unwrap(), &mut doc.layout_ctx);
+        }
+    }
+
     fn node_from_id(&self, node_id: taffy::prelude::NodeId) -> &Node {
         &self.nodes[dom_node_id(node_id)]
     }
@@ -343,30 +360,7 @@ impl LayoutPassState<'_> {
                         },
                     );
                     if inputs.run_mode == RunMode::PerformLayout {
-                        let pb = {
-                            let style = node.layout_style();
-                            style
-                                .padding()
-                                .resolve_or_zero(inputs.parent_size.width, resolve_calc_value)
-                                + style
-                                    .border()
-                                    .resolve_or_zero(inputs.parent_size.width, resolve_calc_value)
-                        };
-                        let content_width = (output.size.width - pb.horizontal_axis_sum()).max(0.0);
-                        let doc = &mut *self.doc;
-                        let scale = doc.viewport.scale();
-                        let node = &mut doc.nodes[dom_node_id(node_id)];
-                        if let Some(input) = node
-                            .data
-                            .downcast_element_mut()
-                            .and_then(|el| el.text_input_data_mut())
-                        {
-                            input.editor.set_width(Some(content_width * scale));
-                            input.editor.refresh_layout(
-                                &mut doc.font_ctx.lock().unwrap(),
-                                &mut doc.layout_ctx,
-                            );
-                        }
+                        self.fit_text_input(node_id, output.size.width, inputs.parent_size.width);
                     }
                     return output;
                 }
@@ -401,7 +395,7 @@ impl LayoutPassState<'_> {
                             );
                         }
                         None | Some("text" | "password" | "email" | "tel" | "url" | "search") => {
-                            return compute_leaf_layout(
+                            let output = compute_leaf_layout(
                                 inputs,
                                 &node.layout_style(),
                                 resolve_calc_value,
@@ -414,6 +408,11 @@ impl LayoutPassState<'_> {
                                     height: resolved_line_height.unwrap_or(16.0),
                                 },
                             );
+                            // Order Studio: the text is aligned in the width of the input
+                            if inputs.run_mode == RunMode::PerformLayout {
+                                self.fit_text_input(node_id, output.size.width, inputs.parent_size.width);
+                            }
+                            return output;
                         }
                         _ => {}
                     }

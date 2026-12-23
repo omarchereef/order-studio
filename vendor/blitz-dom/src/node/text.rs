@@ -184,8 +184,13 @@ impl TextInputData {
         // Never scroll past the content, and never scroll into negative space. The content
         // extent includes the caret so that a caret at the very end remains fully visible
         // (its rendered width extends slightly past the text).
-        let max_offset = (content.max(caret_end) - viewport).max(0.0);
-        self.scroll_offset = offset.clamp(0.0, max_offset);
+        // Order Studio: right-to-left text overflows to the left, so there it scrolls below zero.
+        let (min_offset, max_offset) = if !self.is_multiline && layout.is_rtl() {
+            ((viewport - content).min(caret_start).min(0.0), 0.0)
+        } else {
+            (0.0, (content.max(caret_end) - viewport).max(0.0))
+        };
+        self.scroll_offset = offset.clamp(min_offset, max_offset);
     }
 
     /// The maximum valid value of [`Self::scroll_offset`] (in CSS pixels) given the input's
@@ -226,7 +231,9 @@ impl TextInputData {
 
         // Match the sign convention used for block scrolling: a positive delta decreases the
         // scroll offset.
-        let new_offset = (self.scroll_offset - delta).clamp(0.0, max_offset);
+        let rtl = !self.is_multiline && self.editor.try_layout().is_some_and(|l| l.is_rtl());
+        let (min, max) = if rtl { (-max_offset, 0.0) } else { (0.0, max_offset) };
+        let new_offset = (self.scroll_offset - delta).clamp(min, max);
         let consumed = self.scroll_offset - new_offset;
         self.scroll_offset = new_offset;
         delta - consumed

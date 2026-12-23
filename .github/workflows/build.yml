@@ -1,9 +1,10 @@
 name: Build & release Order Studio
 
-# A new version in package.json pushed to main = a new release (the tag is created automatically).
+# A new version in Cargo.toml pushed to main = a new release (the tag is created automatically).
+# Other branches are only built and tested.
 on:
   push:
-    branches: [main]
+    branches: [main, rust]
   workflow_dispatch:
 
 permissions:
@@ -14,57 +15,51 @@ jobs:
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - uses: actions/checkout@v4
-      - name: Is this version already released?
+      - name: Which version is it, and is it already released?
         id: ver
-        shell: pwsh
         run: |
-          $v = (Get-Content package.json | ConvertFrom-Json).version
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           "version=$v" >> $env:GITHUB_OUTPUT
           gh release view "v$v" --repo "${{ github.repository }}" *> $null
-          if ($LASTEXITCODE -eq 0) { "skip=true" >> $env:GITHUB_OUTPUT; Write-Host "v$v already released, nothing to do" }
-          else { "skip=false" >> $env:GITHUB_OUTPUT; Write-Host "Releasing v$v" }
+          $new = $LASTEXITCODE -ne 0
+          "release=$($new -and $env:GITHUB_REF -eq 'refs/heads/main')".ToLower() >> $env:GITHUB_OUTPUT
+          Write-Host "v$v, already released: $(-not $new)"
           exit 0
-      - uses: actions/setup-node@v4
-        if: steps.ver.outputs.skip == 'false'
-        with:
-          node-version: 22
-      - name: Install
-        if: steps.ver.outputs.skip == 'false'
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --locked --lib --tests
+      - name: Build
+        run: cargo build --locked --release
+      - name: Package (portable folder, zip and installer)
+        env:
+          V: ${{ steps.ver.outputs.version }}
         run: |
-          npm install --no-audit --no-fund
-          npm install --prefix client --no-audit --no-fund
-      - name: Build Order Studio (portable)
-        if: steps.ver.outputs.skip == 'false'
-        run: npm run dist:win
-      - name: Install NSIS
-        if: steps.ver.outputs.skip == 'false'
-        shell: pwsh
-        run: |
-          if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
-      - name: Build installer (NSIS, per-user, no admin rights)
-        if: steps.ver.outputs.skip == 'false'
-        run: node build/make-installer.mjs
-      - name: Package portable build
-        if: steps.ver.outputs.skip == 'false'
-        shell: pwsh
-        run: |
-          $v = (Get-Content package.json | ConvertFrom-Json).version
-          Compress-Archive -Path "dist/Order Studio" -DestinationPath "dist/OrderStudio-$v-Windows-x64-portable.zip"
+          $app = "dist/Order Studio"
+          New-Item -ItemType Directory -Force "$app/resources/mcp" | Out-Null
+          Copy-Item target/release/OrderStudio.exe, LICENSE $app
+          Copy-Item build/order-studio-mcp.cjs "$app/resources/mcp"
+          Compress-Archive -Path $app -DestinationPath "dist/OrderStudio-$env:V-Windows-x64-portable.zip"
+          $nsis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress }
+          & $nsis -V2 "-DVERSION=$env:V" "-DSRC=$PWD\dist\Order Studio" "-DOUT=$PWD\dist\OrderStudio-Setup-$env:V-x64.exe" build\installer.nsi
+          if ($LASTEXITCODE) { exit 1 }
           # fixed names, so the README buttons always point at the newest files
-          Copy-Item "dist/OrderStudio-Setup-$v-x64.exe" dist/OrderStudio-Setup-x64.exe
-          Copy-Item "dist/OrderStudio-$v-Windows-x64-portable.zip" dist/OrderStudio-Portable-x64.zip
+          Copy-Item "dist/OrderStudio-Setup-$env:V-x64.exe" dist/OrderStudio-Setup-x64.exe
+          Copy-Item "dist/OrderStudio-$env:V-Windows-x64-portable.zip" dist/OrderStudio-Portable-x64.zip
           Get-ChildItem dist -File | Select-Object Name, Length
       - uses: actions/upload-artifact@v4
-        if: steps.ver.outputs.skip == 'false'
         with:
           name: OrderStudio-windows
           path: |
             dist/OrderStudio-Setup-*.exe
             dist/*.zip
       - name: Publish release
-        if: steps.ver.outputs.skip == 'false'
+        if: steps.ver.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}

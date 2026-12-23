@@ -84,6 +84,18 @@ impl Screen {
                 self.mouse("move", x, 450.0);
                 self.event(UiEvent::Wheel(BlitzWheelEvent { phase: Default::default(), source: Default::default(), delta: BlitzWheelDelta::Pixels(0.0, -f64::from(y)), coords, buttons: MouseEventButtons::None, mods: Modifiers::empty(), element: Default::default() }));
             }
+            // drop=x,y,/path/of/a/file : a file of the computer dropped there
+            "drop" => {
+                let mut parts = arg.splitn(3, ',');
+                let mut n = || parts.next().unwrap();
+                let (x, y): (f32, f32) = (n().parse().unwrap(), n().parse().unwrap());
+                let mut data = BlitzDataTransfer::new();
+                data.add_file(n().into());
+                let coords = PointerCoords { page_x: x, page_y: y, screen_x: x, screen_y: y, client_x: x, client_y: y };
+                let e = BlitzDragEvent::new(coords, data);
+                self.event(UiEvent::DragOver(e.clone()));
+                self.event(UiEvent::Drop(e));
+            }
             _ => { let (x, y) = xy(); self.mouse(what, x, y) }
         }
         self.pump(120);

@@ -962,6 +962,10 @@ fn create_text_editor(doc: &mut BaseDocument, input_element_id: NodeId, is_multi
         parley_style.white_space_collapse,
     ));
     styles.insert(StyleProperty::Brush(parley_style.brush));
+    if !is_multiline {
+        // Order Studio: the text has the width of the input to be aligned in, and never wraps
+        styles.insert(StyleProperty::TextWrapMode(parley::TextWrapMode::NoWrap));
+    }
     editor.set_alignment(alignment);
     editor.set_base_direction(base_direction);
 
