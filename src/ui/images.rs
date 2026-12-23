@@ -4,7 +4,7 @@ use std::io::Cursor;
 use std::path::Path;
 use std::sync::{Arc, Mutex, mpsc};
 
-use blitz_traits::net::{Bytes, NetHandler, NetProvider, NetWaker, Request};
+use blitz_traits::net::{Bytes, NetHandler, NetProvider, NetWaker, Request, Url};
 
 use crate::paths::Paths;
 
@@ -17,12 +17,8 @@ impl Pictures {
         let (jobs, inbox) = mpsc::channel::<Job>();
         std::thread::spawn(move || {
             while let Ok((request, handler, doc)) = inbox.recv() {
-                let url = request.url;
-                let width = url.query_pairs().find(|(k, _)| k == "w").and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
-                let path = percent(url.path());
-                let file = if url.scheme() == "file" { Some(url.to_file_path().unwrap_or_default()) } else { paths.upload_path(&path) };
-                if let Some(bytes) = file.and_then(|f| load(&f, width)) {
-                    handler.bytes(url.to_string(), Bytes::from(bytes));
+                if let Some(bytes) = read(&paths, &request.url) {
+                    handler.bytes(request.url.to_string(), bytes);
                     if let Some(w) = &waker {
                         w.wake(doc);
                     }
@@ -39,6 +35,23 @@ impl NetProvider for Pictures {
             let _ = jobs.send((request, handler, doc));
         }
     }
+}
+
+/// Gives the pictures at once, for a document that is drawn right away.
+pub struct PicturesNow(pub Paths);
+
+impl NetProvider for PicturesNow {
+    fn fetch(&self, _: usize, request: Request, handler: Box<dyn NetHandler>) {
+        if let Some(bytes) = read(&self.0, &request.url) {
+            handler.bytes(request.url.to_string(), bytes);
+        }
+    }
+}
+
+fn read(paths: &Paths, url: &Url) -> Option<Bytes> {
+    let width = url.query_pairs().find(|(k, _)| k == "w").and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
+    let file = if url.scheme() == "file" { url.to_file_path().ok()? } else { paths.upload_path(&percent(url.path()))? };
+    load(&file, width).map(Bytes::from)
 }
 
 fn percent(s: &str) -> String {

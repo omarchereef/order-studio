@@ -49,6 +49,11 @@ pub fn read<T: Default>(f: impl FnOnce(&Db) -> Res<T>) -> T {
     with_session(|s| f(&s.db)).unwrap_or_default()
 }
 
+/// Read once, without following the changes.
+pub fn read_now<T>(f: impl FnOnce(&Db) -> Res<T>) -> Option<T> {
+    shown(with_session(|s| f(&s.db)))
+}
+
 /// Change the data. A problem is shown to the person and nothing is saved.
 pub fn write<T>(f: impl FnOnce(&Db) -> Res<T>) -> Option<T> {
     let out = with_session(|s| s.write(f));

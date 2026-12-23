@@ -6,7 +6,7 @@ use super::ctx::*;
 use super::drag::{DragLayer, pointer_moved, pointer_released, scroll_to_top, set_scroller};
 use super::kit::*;
 use super::lists::{has, label, section_of, sections_of};
-use super::{boards, clients, dashboard, finance, fmt, notes, palette, projects, settings, spaces, tasks, window};
+use super::{boards, clients, dashboard, finance, fmt, invoices, modules, notes, palette, projects, settings, spaces, tasks, window};
 use crate::value::Get;
 
 const SUPPORT_URL: &str = "https://ba9chich.com/en/omarcherifx33";
@@ -64,7 +64,8 @@ fn Screen() -> Element {
     rsx! {
         main { class: "flex-1 min-h-0 overflow-y-auto overflow-x-hidden", onmounted: move |e| set_scroller(e.data()),
             onscroll: move |e| if e.scroll_top() + f64::from(e.client_height()) > f64::from(e.scroll_height()) - 900.0 { super::collection::near_end() },
-            div { key: "{path}",
+            // a list of one, so that another address is another screen and starts afresh
+            for path in [path.clone()] { div { key: "{path}",
                 match (section, rest) {
                     ("projects", "") => rsx! { projects::Projects {} },
                     ("projects", _) => rsx! { projects::ProjectPage { id } },
@@ -76,9 +77,15 @@ fn Screen() -> Element {
                     ("boards", _) => rsx! { boards::BoardPage { id } },
                     ("notes", _) => rsx! { notes::Notes {} },
                     ("finance", _) => rsx! { finance::Finance {} },
+                    ("invoices", "") => rsx! { invoices::Invoices {} },
+                    ("invoices", _) => rsx! { invoices::InvoicePage { id } },
+                    ("content", _) => rsx! { modules::Content {} },
+                    ("orders", _) => rsx! { modules::Orders {} },
+                    ("products", _) => rsx! { modules::Products {} },
+                    ("expenses", _) => rsx! { modules::Expenses {} },
                     _ => rsx! { dashboard::Dashboard {} },
                 }
-            }
+            } }
         }
     }
 }
@@ -95,6 +102,10 @@ fn Editors() -> Element {
         "payment" => rsx! { finance::PaymentEditor { item, preset } },
         "note" => rsx! { notes::NoteEditor { item, preset } },
         "noteView" => rsx! { notes::NoteView { id: item.map_or(0, |n| n.id()) } },
+        "content" => rsx! { modules::ContentEditor { item, preset } },
+        "order" => rsx! { modules::OrderEditor { item, preset } },
+        "product" => rsx! { modules::ProductEditor { item, preset } },
+        "expense" => rsx! { modules::ExpenseEditor { item, preset } },
         _ => VNode::empty(),
     }
 }

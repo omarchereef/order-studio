@@ -243,10 +243,12 @@ pub fn Marquee(kind: &'static str, onselect: EventHandler<(Vec<i64>, bool)>, #[p
             onpointerdown: move |e: PointerEvent| {
                 if e.trigger_button() != Some(MouseButton::Primary) { return; }
                 let (p, m) = (e.client_coordinates(), e.modifiers());
-                let add = m.shift() || m.ctrl() || m.meta();
+                let (add, press) = (m.shift() || m.ctrl() || m.meta(), PRESS.get() + 1);
+                PRESS.set(press);
                 spawn(async move {
                     let main = MAIN.with_borrow(Clone::clone);
                     let scroll = match main { Some(m) => m.get_scroll_offset().await.map_or(0.0, |o| o.y), None => 0.0 };
+                    if PRESS.get() != press { return; }
                     LASSO.set(Some(Lasso { kind, start: (p.x, p.y), scroll, add, moved: false, done: onselect }));
                 });
             },

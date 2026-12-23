@@ -12,8 +12,10 @@ pub mod drag;
 pub mod finance;
 pub mod fmt;
 pub mod images;
+pub mod invoices;
 pub mod kit;
 pub mod lists;
+pub mod modules;
 pub mod notes;
 pub mod palette;
 pub mod projects;
@@ -40,20 +42,25 @@ const FONTS: [&[u8]; 9] = [
     include_bytes!("../../assets/fonts/NotoKufiArabic-800.ttf"),
 ];
 
-/// The document of the app, ready to be shown in a window (or drawn without one, by the tests).
-pub fn document(session: Session, net: std::sync::Arc<dyn blitz_traits::net::NetProvider>) -> DioxusDocument {
-    ctx::start(session);
+/// The fonts of the computer, and ours.
+pub fn fonts() -> blitz_dom::FontContext {
     let mut fonts = blitz_dom::FontContext::default();
     for f in FONTS {
         fonts.collection.register_fonts(f.to_vec().into(), None);
     }
+    fonts
+}
+
+/// The document of the app, ready to be shown in a window (or drawn without one, by the tests).
+pub fn document(session: Session, net: std::sync::Arc<dyn blitz_traits::net::NetProvider>) -> DioxusDocument {
+    ctx::start(session);
     let vdom = VirtualDom::new(shell::App);
     let mut doc = DioxusDocument::new(
         vdom,
         blitz_dom::DocumentConfig {
             net_provider: Some(net),
             html_parser_provider: Some(std::sync::Arc::new(blitz_html::HtmlProvider)),
-            font_ctx: Some(fonts),
+            font_ctx: Some(fonts()),
             ..Default::default()
         },
     );

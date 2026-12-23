@@ -5,6 +5,8 @@
 pub mod connect;
 pub mod db;
 pub mod fail;
+pub mod invoice;
+pub mod pdf;
 pub mod mcp;
 pub mod paths;
 pub mod session;
