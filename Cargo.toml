@@ -46,9 +46,10 @@ krilla = { version = "0.8.2", default-features = false, features = ["raster-imag
 peniko = "0.6"
 skrifa = "0.49"
 
-# With one correction to the layout of text: see "Order Studio" in vendor/blitz-dom/src/layout/inline/layout.rs
+# With small corrections to text (width, alignment in inputs, `…`): search for "Order Studio" in vendor/
 [patch.crates-io]
 blitz-dom = { path = "vendor/blitz-dom" }
+blitz-paint = { path = "vendor/blitz-paint" }
 
 [build-dependencies]
 winresource = { version = "0.1", default-features = false }

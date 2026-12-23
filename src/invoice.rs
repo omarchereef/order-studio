@@ -186,11 +186,13 @@ pub fn sheet(inv: &Row, seller: &Row, client: &Row, pages: &Pages, asset: &dyn F
     let count = pages.count.max(1);
     let mut part = 0;
     // every part of the sheet that must stay whole
-    let mut open = |style: &str| {
-        let gap = pages.gaps.iter().find(|g| g.0 == part).map_or(0.0, |g| g.1);
+    // (`again` is repeated above it when it starts a page)
+    let mut open_after = |again: &str, style: &str| {
+        let gap = pages.gaps.iter().find(|g| g.0 == part).map(|g| g.1);
         part += 1;
-        format!("<div class=\"part\" style=\"padding-top:{gap}px\"><div style=\"{style}\">")
+        format!("<div class=\"part\" style=\"padding-top:{}px\">{}<div style=\"{style}\">", gap.unwrap_or(0.0), if gap.is_some() { again } else { "" })
     };
+    let mut open = |style: &str| open_after("", style);
     let mut h = String::new();
     let sized = |file: &str, style: &str| format!("<img src=\"{}\" style=\"object-fit:contain;{style}\">", safe(&asset(file)));
 
@@ -228,13 +230,11 @@ pub fn sheet(inv: &Row, seller: &Row, client: &Row, pages: &Pages, asset: &dyn F
         let size = if i == 2 { "flex:1;min-width:0".to_owned() } else { format!("width:{}px;flex-shrink:0{}", widths[i], if i >= 5 { ";white-space:nowrap" } else { "" }) };
         format!("<div style=\"{size};padding:0 {};text-align:{}\">{text}</div>", if i == 0 { "0" } else { "8px" }, match i { 1 | 2 => "left", 5.. => "right", _ => "center" })
     };
-    h.push_str(&open("margin-top:34px;font-size:10.5px;border:1px solid #e5e5e5;border-bottom:0"));
-    h.push_str("<div style=\"display:flex;background:#e3e3e3;font-weight:700;padding:9px 0\">");
-    h.push_str(&cell(0, "#"));
-    for (i, c) in w.columns.iter().enumerate() { h.push_str(&cell(i + 1, c)) }
-    h.push_str("</div></div></div>");
+    let names: String = std::iter::once("#").chain(w.columns).enumerate().map(|(i, c)| cell(i, c)).collect();
+    let names = format!("<div style=\"display:flex;font-size:10.5px;border:1px solid #e5e5e5;border-bottom:0;background:#e3e3e3;font-weight:700;padding:9px 0\">{names}</div>");
+    let _ = write!(h, "{}{names}</div></div>", open("margin-top:34px"));
     for (i, it) in items.iter().enumerate() {
-        h.push_str(&open(&format!("display:flex;font-size:10.5px;padding:12px 0;border:1px solid #e5e5e5;border-bottom:0;border-top:{}", if i > 0 { "1px solid #eee" } else { "0" })));
+        h.push_str(&open_after(&names, &format!("display:flex;font-size:10.5px;padding:12px 0;border:1px solid #e5e5e5;border-bottom:0;border-top:{}", if i > 0 { "1px solid #eee" } else { "0" })));
         let text = |k: &str| safe(&text_of(&it[k]));
         let mut about = format!("<div style=\"white-space:pre-line\">{}</div>", text("description"));
         if !text("details").is_empty() { let _ = write!(about, "<div style=\"margin-top:10px;white-space:pre-line;color:#222\">{}</div>", text("details")); }
@@ -245,6 +245,7 @@ pub fn sheet(inv: &Row, seller: &Row, client: &Row, pages: &Pages, asset: &dyn F
     h.push_str("<div style=\"height:20px;border:1px solid #e5e5e5;border-top:0\"></div>");
 
     // Totals
+    let mut open = |style: &str| open_after("", style);
     h.push_str(&open("display:flex;flex-direction:column;align-items:flex-end;padding-top:12px"));
     let _ = write!(h, "<div style=\"{frame};width:240px\">");
     for (i, (k, v)) in [(w.subtotal, sums.ht), (w.base, sums.base), (w.tax, sums.tva)].into_iter().enumerate() {

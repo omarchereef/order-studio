@@ -282,7 +282,8 @@ pub fn FloatingBar(children: Element) -> Element {
 pub fn FileDrop(ondrop: EventHandler<Vec<std::path::PathBuf>>, children: Element) -> Element {
     rsx! {
         div {
-            ondragover: |e| if !e.files().is_empty() { e.prevent_default() },
+            // says that a drop is welcome here (which files come is only known when they are dropped)
+            ondragover: |e| e.prevent_default(),
             ondrop: move |e| {
                 let files: Vec<_> = e.files().iter().map(|f| f.path()).collect();
                 if !files.is_empty() { e.prevent_default(); ondrop.call(files); }

@@ -5,6 +5,8 @@ use std::sync::Once;
 pub(crate) fn init_stylo_prefs() {
     static INIT: Once = Once::new();
     INIT.call_once(|| {
+        // Order Studio: `…` at the end of a line that does not fit, drawn by blitz-paint
+        style_config::set_pref!("layout.css.text-overflow.enabled", true);
         style_config::set_pref!("layout.css.flexbox-balance.enabled", true);
         style_config::set_pref!("layout.css.background-clip.text.enabled", true);
         style_config::set_pref!("layout.css.webkit-text-fill-color.enabled", true);
