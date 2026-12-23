@@ -57,6 +57,7 @@ softbuffer_window_renderer = { path = "vendor/softbuffer_window_renderer" }
 winresource = { version = "0.1", default-features = false }
 
 [dev-dependencies]
+backtrace = "0.3"
 softbuffer_window_renderer = "0.10"
 tempfile = "3"
 
