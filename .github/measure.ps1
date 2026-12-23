@@ -35,7 +35,15 @@ function Use-App($name) {
       if ($round -eq 1 -or $p -eq 'map') { Say "$name $round $p" }
     }
   }
-  Start-Sleep 15; Say "$name after a rest" }
+  Start-Sleep 15; Say "$name after a rest"
+  Click 100 434; Start-Sleep 3
+  foreach ($what in 'mapsweep', 'maprest', 'scroll') {
+    if ($what -eq 'scroll') { Click 100 386; Start-Sleep 2; [W]::SetCursorPos([int]($S.Width * 0.6), [int]($S.Height * 0.6)) | Out-Null }
+    $f = Start-Process python ".github/flicker.py $name-$what 6" -NoNewWindow -PassThru -RedirectStandardOutput "out/f.txt"
+    Start-Sleep 2
+    if ($what -eq 'mapsweep') { Sweep; Sweep } elseif ($what -eq 'scroll') { Wheel 20 -120; Wheel 20 120 }
+    $f.WaitForExit(); Get-Content out/f.txt | Tee-Object -Append out/results.txt
+  } }
 "" | Out-Null
 Run (Get-ChildItem dist/portable -Recurse -Filter OrderStudio.exe).FullName seed-demo
 python .github/bigdata.py "$roam\data"

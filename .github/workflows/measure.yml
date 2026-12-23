@@ -14,11 +14,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Installers
         run: |
-          gh run download 51419934839 -n OrderStudio-windows -D dist/a
+          gh run download 51437625404 -n OrderStudio-windows -D dist/a
           Copy-Item dist/a/OrderStudio-Setup-x64.exe dist/new.exe
           Expand-Archive dist/a/OrderStudio-Portable-x64.zip dist/portable
           gh release download v2.3.1 -p OrderStudio-Setup-2.3.1-x64.exe -O dist/old.exe
-      - run: pip install pillow numpy
+      - run: pip install pillow numpy imageio-ffmpeg
       - name: Measure
         run: ./.github/measure.ps1
       - uses: actions/upload-artifact@v4

@@ -1,4 +1,4 @@
-## Order Studio 3.0.0
+## Order Studio 3.0.1
 
 ### Rebuilt in Rust
 - The whole app is now one native program written in Rust. There is no browser (Electron) inside anymore, so it is much smaller, opens faster and uses less memory.

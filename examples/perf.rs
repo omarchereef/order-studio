@@ -15,6 +15,11 @@ use order_studio::{paths::Paths, session::Session, ui};
 
 const BASE: peniko::Color = peniko::Color::from_rgb8(250, 248, 255);
 
+/// The scale of the screen: `SCALE=1.25`
+fn scale() -> f64 {
+    std::env::var("SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0)
+}
+
 fn memory() -> f64 {
     let s = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     s.lines().find_map(|l| l.strip_prefix("RssAnon:")).and_then(|l| l.trim().trim_end_matches(" kB").trim().parse::<f64>().ok()).unwrap_or(0.0) / 1024.0
@@ -48,12 +53,12 @@ impl App {
         let t = Instant::now();
         let (w, h) = self.size;
         let mut scene = Scene::new();
-        blitz_paint::paint_scene(&mut scene, &mut self.doc.inner.borrow_mut(), 1.0, w, h, 0, 0);
+        blitz_paint::paint_scene(&mut scene, &mut self.doc.inner.borrow_mut(), scale(), w, h, 0, 0);
         self.painter.draw(&mut self.renderer, scene, BASE, &mut self.pixels, w, h);
         let time = [poll, resolve, ms(t)];
         if std::env::var("CHECK").is_ok() {
             let mut scene = Scene::new();
-            blitz_paint::paint_scene(&mut scene, &mut self.doc.inner.borrow_mut(), 1.0, w, h, 0, 0);
+            blitz_paint::paint_scene(&mut scene, &mut self.doc.inner.borrow_mut(), scale(), w, h, 0, 0);
             let mut whole = vec![0; self.pixels.len()];
             Painter::default().draw(&mut VelloCpuImageRenderer::new(w, h), scene, BASE, &mut whole, w, h);
             let far = |a: u32, b: u32| (0..3).any(|k| ((a >> (k * 8)) as u8).abs_diff((b >> (k * 8)) as u8) > 6);
@@ -157,7 +162,7 @@ fn main() {
     let session = Session::open(Paths::from_env()).unwrap_or_else(|e| panic!("{}", e.0));
     let pictures = ui::images::Pictures::new(session.paths.clone(), None);
     let mut doc = ui::document(session, pictures);
-    doc.inner.borrow_mut().set_viewport(Viewport::new(w, h, 1.0, ColorScheme::Light));
+    doc.inner.borrow_mut().set_viewport(Viewport::new(w, h, scale() as f32, ColorScheme::Light));
     doc.initial_build();
     let mut app = App { doc, renderer: VelloCpuImageRenderer::new(w, h), pixels: vec![0; (w * h) as usize], painter: Painter::default(), size: (w, h), start: Instant::now(), checked: 0, wrong: 0 };
     app.settle();

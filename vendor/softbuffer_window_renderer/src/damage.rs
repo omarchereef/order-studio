@@ -203,7 +203,8 @@ fn replay(c: &RenderCommand, to: &mut impl PaintScene, by: Affine) {
         RenderCommand::PopLayer => to.pop_layer(),
         RenderCommand::Stroke(c) => to.stroke(&c.style, by * c.transform, c.brush.as_ref(), c.brush_transform, &c.shape, c.anti_aliasing),
         RenderCommand::Fill(c) => to.fill(c.fill, by * c.transform, c.brush.as_ref(), c.brush_transform, &c.shape, c.anti_aliasing),
-        RenderCommand::GlyphRun(c) => to.draw_glyphs(&c.font_data, c.font_size, c.hint, &c.normalized_coords, c.embolden, &c.style, c.brush.as_ref(), c.brush_alpha, by * c.transform, c.glyph_transform, c.glyphs.iter().copied(), c.anti_aliasing),
+        // (a bit further: a text that is right between two pixels must go to the same one in every part)
+        RenderCommand::GlyphRun(c) => to.draw_glyphs(&c.font_data, c.font_size, c.hint, &c.normalized_coords, c.embolden, &c.style, c.brush.as_ref(), c.brush_alpha, Affine::translate((0.0, 0.01)) * by * c.transform, c.glyph_transform, c.glyphs.iter().copied(), c.anti_aliasing),
         RenderCommand::BoxShadow(c) => to.draw_box_shadow(by * c.transform, &c.box_shape, c.offset, c.spread, c.std_dev, c.color, c.kind),
     }
 }
