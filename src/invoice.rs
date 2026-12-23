@@ -9,14 +9,15 @@ use crate::value::{Get, Row, num, round, text as text_of};
 /// The size of an A4 page, in CSS pixels
 pub const PAGE: (f64, f64) = (794.0, 1123.0);
 
-/// 1234.5 is "1 234,500" in French and "1,234.500" in English.
+/// 1234.5 is "1 234,500" in French and "1,234.500" in English. The space is one that keeps the number whole,
+/// at the end of a line and inside Arabic text.
 pub fn amount(n: f64, decimals: i32, lang: &str) -> String {
     let decimals = decimals.clamp(0, 6);
     let text = format!("{:.*}", decimals as usize, round(n.abs(), decimals));
     let (whole, rest) = text.split_once('.').unwrap_or((&text, ""));
     let mut out = String::from(if n < 0.0 { "-" } else { "" });
     for (i, c) in whole.chars().enumerate() {
-        if i > 0 && (whole.len() - i).is_multiple_of(3) { out.push(if lang == "fr" { ' ' } else { ',' }) }
+        if i > 0 && (whole.len() - i).is_multiple_of(3) { out.push(if lang == "fr" { '\u{a0}' } else { ',' }) }
         out.push(c);
     }
     if decimals > 0 {
@@ -288,7 +289,7 @@ mod tests {
 
     #[test]
     fn amounts() {
-        assert_eq!(amount(1234567.5, 3, "fr"), "1 234 567,500");
+        assert_eq!(amount(1234567.5, 3, "fr"), "1\u{a0}234\u{a0}567,500");
         assert_eq!(amount(-1234.5, 2, "en"), "-1,234.50");
         assert_eq!(amount(750.0, 0, "fr"), "750");
         assert_eq!(day("2026-12-23 10:00:00"), "23-12-2026");
