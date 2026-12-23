@@ -256,8 +256,8 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             scene,
             root_id,
             Affine::translate(Vec2 {
-                x: self.initial_x - (viewport_scroll.x * self.scale),
-                y: self.initial_y - (viewport_scroll.y * self.scale),
+                x: self.initial_x - (viewport_scroll.x * self.scale).round(),
+                y: self.initial_y - (viewport_scroll.y * self.scale).round(),
             }),
             viewport_clip_rect,
         );
@@ -304,8 +304,9 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
 
     fn scrolled_transform(&self, node: &Node, transform: Affine) -> Affine {
         transform.then_translate(Vec2 {
-            x: -node.scroll_offset().x * self.scale,
-            y: -node.scroll_offset().y * self.scale,
+            // Order Studio: by whole pixels, so that what is scrolled only has to be moved
+            x: -(node.scroll_offset().x * self.scale).round(),
+            y: -(node.scroll_offset().y * self.scale).round(),
         })
     }
 
@@ -318,19 +319,17 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         tree: &anyrender_svg::usvg::Tree,
         transform: Affine,
     ) {
+        // Order Studio: the layer is only as large as the image, so that it moves with it and little is drawn
+        let Some(bounds) = tree.root().abs_layer_bounding_box() else { return };
+        let bounds = Rect::new(f64::from(bounds.left()), f64::from(bounds.top()), f64::from(bounds.right()), f64::from(bounds.bottom())).inflate(1.0, 1.0);
         // `1.0 - EPSILON` stops the layer from being demoted to a non-isolating clip layer.
         self.layer_manager.maybe_with_layer(
             scene,
             true,
             BlendMode::default(),
             1.0 - f32::EPSILON,
-            Affine::IDENTITY,
-            &Rect::new(
-                self.initial_x,
-                self.initial_y,
-                self.initial_x + self.width as f64,
-                self.initial_y + self.height as f64,
-            ),
+            transform,
+            &bounds,
             None,
             None,
             |scene| anyrender_svg::render_svg_tree(scene, tree, transform),

@@ -137,7 +137,10 @@ impl BaseDocument {
         // pass (the clearing loop would otherwise wipe them). Any resulting
         // restyle is picked up on the next resolve pass; a redraw is requested
         // if the hovered node actually changes.
-        self.refresh_hover();
+        // Order Studio: not while the wheel moves the page, or all that passes under the pointer lights up
+        if !matches!(&self.scroll_animation, crate::scrolling::ScrollAnimationState::ScrollTo(s) if s.by_wheel) {
+            self.refresh_hover();
+        }
 
         let mut subdoc_is_animating = false;
         for &node_id in &self.sub_document_nodes {

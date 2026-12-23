@@ -3,7 +3,8 @@
 //! `SIZE=1920x1040 cargo run --release --example perf`, with the data folder in `ORDER_STUDIO_DATA`.
 use std::time::{Duration, Instant};
 
-use anyrender::ImageRenderer;
+use anyrender::{ImageRenderer, Scene};
+use softbuffer_window_renderer::damage::Painter;
 use anyrender_vello_cpu::VelloCpuImageRenderer;
 use blitz_dom::Document;
 use blitz_traits::events::*;
@@ -12,17 +13,27 @@ use dioxus_native::DioxusDocument;
 use dioxus_native::prelude::{Modifiers, ScopeId};
 use order_studio::{paths::Paths, session::Session, ui};
 
+const BASE: peniko::Color = peniko::Color::from_rgb8(250, 248, 255);
+
 fn memory() -> f64 {
     let s = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     s.lines().find_map(|l| l.strip_prefix("RssAnon:")).and_then(|l| l.trim().trim_end_matches(" kB").trim().parse::<f64>().ok()).unwrap_or(0.0) / 1024.0
 }
 
+fn save_picture(file: &str, pixels: &[u32], w: u32, h: u32) {
+    let rgb: Vec<u8> = pixels.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]).collect();
+    image::save_buffer(file, &rgb, w, h, image::ColorType::Rgb8).unwrap();
+}
+
 struct App {
     doc: DioxusDocument,
     renderer: VelloCpuImageRenderer,
-    pixels: Vec<u8>,
+    painter: Painter,
+    pixels: Vec<u32>,
     size: (u32, u32),
     start: Instant,
+    checked: u32,
+    wrong: u32,
 }
 impl App {
     /// One picture of the window, as the app makes it: (data and components, style and layout, drawing)
@@ -36,10 +47,24 @@ impl App {
         let resolve = ms(t);
         let t = Instant::now();
         let (w, h) = self.size;
-        self.renderer.reset();
-        let doc = &self.doc;
-        self.renderer.render(|scene| blitz_paint::paint_scene(scene, &mut doc.inner.borrow_mut(), 1.0, w, h, 0, 0), &mut self.pixels);
-        [poll, resolve, ms(t)]
+        let mut scene = Scene::new();
+        blitz_paint::paint_scene(&mut scene, &mut self.doc.inner.borrow_mut(), 1.0, w, h, 0, 0);
+        self.painter.draw(&mut self.renderer, scene, BASE, &mut self.pixels, w, h);
+        let time = [poll, resolve, ms(t)];
+        if std::env::var("CHECK").is_ok() {
+            let mut scene = Scene::new();
+            blitz_paint::paint_scene(&mut scene, &mut self.doc.inner.borrow_mut(), 1.0, w, h, 0, 0);
+            let mut whole = vec![0; self.pixels.len()];
+            Painter::default().draw(&mut VelloCpuImageRenderer::new(w, h), scene, BASE, &mut whole, w, h);
+            let far = |a: u32, b: u32| (0..3).any(|k| ((a >> (k * 8)) as u8).abs_diff((b >> (k * 8)) as u8) > 6);
+            let wrong = whole.iter().zip(&self.pixels).filter(|(a, b)| far(**a, **b)).count();
+            self.checked += 1;
+            if wrong > 0 {
+                self.wrong += 1;
+                if self.wrong < 6 { save_picture(&format!("/tmp/fl/wrong{}a.png", self.wrong), &self.pixels, w, h); save_picture(&format!("/tmp/fl/wrong{}b.png", self.wrong), &whole, w, h); }
+            }
+        }
+        time
     }
     fn settle(&mut self) {
         let t = Instant::now();
@@ -58,7 +83,7 @@ impl App {
     }
     fn wheel(&mut self, dy: f64) {
         let coords = Self::coords(self.size.0 as f32 * 0.6, self.size.1 as f32 * 0.6);
-        self.doc.handle_ui_event(UiEvent::Wheel(BlitzWheelEvent { phase: Default::default(), source: Default::default(), delta: BlitzWheelDelta::Pixels(0.0, dy), coords, buttons: MouseEventButtons::None, mods: Modifiers::empty(), element: Default::default() }));
+        self.doc.handle_ui_event(UiEvent::Wheel(BlitzWheelEvent { phase: Default::default(), source: Default::default(), delta: BlitzWheelDelta::Lines(0.0, dy), coords, buttons: MouseEventButtons::None, mods: Modifiers::empty(), element: Default::default() }));
     }
     fn measure(&mut self, name: &str, frames: usize, mut act: impl FnMut(&mut App, usize)) {
         let mut all = vec![];
@@ -67,6 +92,7 @@ impl App {
             act(self, i);
             let event = t.elapsed().as_secs_f64() * 1000.0;
             let [a, b, c] = self.frame();
+            std::thread::sleep(Duration::from_secs_f64(1.0 / 60.0).saturating_sub(t.elapsed()));
             all.push([event + a + b + c, event, a, b, c]);
         }
         all.sort_by(|a, b| a[0].total_cmp(&b[0]));
@@ -90,7 +116,7 @@ fn flicker(app: &mut App) {
         app.hover(w as f32 * (0.15 + 0.003 * i as f32), h as f32 * 0.447);
         let first = shot(app);
         // how much of the window is different from the step before
-        let changed = app.pixels.chunks_exact(4).zip(before.chunks_exact(4)).filter(|(a, b)| a != b).count();
+        let changed = app.pixels.iter().zip(&before).filter(|(a, b)| a != b).count();
         if changed > 5000 { jumps += 1 }
         before.copy_from_slice(&app.pixels);
         if (0..4).map(|_| shot(app)).any(|x| x != first) { at_rest += 1 }
@@ -101,7 +127,7 @@ fn flicker(app: &mut App) {
         app.settle();
         let (mut resting, mut brief, mut n) = (0, 0, 0);
         for i in 0..70 {
-            if i % 7 == 6 { app.wheel(if i % 14 == 6 { -60.0 } else { 60.0 }) } else { app.hover(w as f32 * (0.2 + 0.075 * (i % 10) as f32), h as f32 * (0.25 + 0.1 * (i / 10) as f32)) }
+            if i % 7 == 6 { app.wheel(if i % 14 == 6 { -3.0 } else { 3.0 }) } else { app.hover(w as f32 * (0.2 + 0.075 * (i % 10) as f32), h as f32 * (0.25 + 0.1 * (i / 10) as f32)) }
             let first = shot(app);
             let keep = app.pixels.clone();
             let next: Vec<u64> = (0..6).map(|_| shot(app)).collect();
@@ -111,8 +137,8 @@ fn flicker(app: &mut App) {
                 if save.len() > 1 && n < 3 {
                     n += 1;
                     let name = page.replace('/', "_");
-                    image::save_buffer(format!("{save}/{name}{i}a.png"), &keep, w, h, image::ColorType::Rgba8).unwrap();
-                    image::save_buffer(format!("{save}/{name}{i}b.png"), &app.pixels, w, h, image::ColorType::Rgba8).unwrap();
+                    save_picture(&format!("{save}/{name}{i}a.png"), &keep, w, h);
+                    save_picture(&format!("{save}/{name}{i}b.png"), &app.pixels, w, h);
                 }
             }
             let t = Instant::now();
@@ -132,7 +158,7 @@ fn main() {
     let mut doc = ui::document(session, pictures);
     doc.inner.borrow_mut().set_viewport(Viewport::new(w, h, 1.0, ColorScheme::Light));
     doc.initial_build();
-    let mut app = App { doc, renderer: VelloCpuImageRenderer::new(w, h), pixels: vec![0; (w * h * 4) as usize], size: (w, h), start: Instant::now() };
+    let mut app = App { doc, renderer: VelloCpuImageRenderer::new(w, h), pixels: vec![0; (w * h) as usize], painter: Painter::default(), size: (w, h), start: Instant::now(), checked: 0, wrong: 0 };
     app.settle();
     println!("started: {:.0} MB", memory());
     if std::env::var("FLICKER").is_ok() { return flicker(&mut app); }
@@ -146,9 +172,9 @@ fn main() {
             if round == 0 {
                 app.measure(&format!("{page} still"), 10, |_, _| {});
                 app.measure(&format!("{page} hover"), 30, |a, i| a.hover(cx - 200.0 + i as f32 * 14.0, cy - 100.0 + i as f32 * 6.0));
-                app.measure(&format!("{page} wheel"), 30, |a, i| a.wheel(if i < 20 { -40.0 } else { 40.0 }));
+                app.measure(&format!("{page} wheel"), 100, |a, i| if i % 8 == 0 { a.wheel(if i < 60 { -3.0 } else { 3.0 }) });
             }
-            println!("    {page}: {:.0} MB", memory());
+            println!("    {page}: {:.0} MB{}", memory(), if app.checked > 0 { format!(", {} of {} frames are not like the whole", app.wrong, app.checked) } else { String::new() });
         }
     }
 }

@@ -1,5 +1,5 @@
 use blitz_traits::{
-    events::{BlitzWheelEvent, BlitzWheelPhase, BlitzWheelSource},
+    events::{BlitzWheelDelta, BlitzWheelEvent, BlitzWheelPhase, BlitzWheelSource},
     node_id::NodeId,
 };
 
@@ -87,7 +87,8 @@ impl WheelGesture {
 }
 
 /// How far (in CSS pixels) a wheel event scrolls for each line of its delta.
-const WHEEL_LINE_PX: f64 = 20.0;
+// Order Studio: Windows turns the wheel by 3 lines, 100 pixels in all as in browsers
+const WHEEL_LINE_PX: f64 = 100.0 / 3.0;
 
 pub(crate) fn handle_wheel(doc: &mut BaseDocument, _: NodeId, event: BlitzWheelEvent) {
     let (scroll_x, scroll_y) = event.delta.to_pixels(WHEEL_LINE_PX);
@@ -97,6 +98,9 @@ pub(crate) fn handle_wheel(doc: &mut BaseDocument, _: NodeId, event: BlitzWheelE
         WheelAxes::Vertical => (0.0, scroll_y),
     };
 
+    if matches!(event.delta, BlitzWheelDelta::Lines(..)) && doc.glide(doc.get_hover_node_id(), scroll_x, scroll_y) {
+        return;
+    }
     let has_changed = doc.scroll_chain_by(doc.get_hover_node_id(), scroll_x, scroll_y);
     if has_changed {
         doc.shell_provider.request_redraw();

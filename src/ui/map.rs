@@ -245,22 +245,20 @@ impl Hover {
 }
 
 /// Lines and circles.
-fn drawing(nodes: &[Node], shown: &[usize], chosen: &[Rc<str>], hover: Option<Hover>) -> String {
+fn drawing(nodes: &[Node], shown: &[usize], chosen: &[Rc<str>]) -> String {
     let mut out = String::new();
-    let pale = |i: usize| hover.is_some_and(|h| h.hides(nodes, i));
     let (brand, grey) = (ink("brand"), ink("ink-3"));
     for &i in shown {
         let n = &nodes[i];
         let Some(p) = n.parent.filter(|p| shown.contains(p)) else { continue };
-        let far = pale(i) || pale(p);
         let ((x, y), (px, py)) = (n.at, nodes[p].at);
         let _ = match n.kind {
-            Kind::Note => write!(out, r#"<path d="M{px} {py}L{x} {}" stroke="{}" stroke-opacity="{}" stroke-width="1.3" stroke-dasharray="3 4"/>"#, y + NOTE.1 / 2.0, ink("warn"), if far { 0.1 } else { 0.45 }),
-            Kind::Task => write!(out, r#"<path d="M{px} {py}L{x} {y}" stroke="{grey}" stroke-opacity="{}" stroke-width="1"/>"#, if far { 0.06 } else { 0.3 }),
+            Kind::Note => write!(out, r#"<path d="M{px} {py}L{x} {}" stroke="{}" stroke-opacity="{}" stroke-width="1.3" stroke-dasharray="3 4"/>"#, y + NOTE.1 / 2.0, ink("warn"), 0.45),
+            Kind::Task => write!(out, r#"<path d="M{px} {py}L{x} {y}" stroke="{grey}" stroke-opacity=".3" stroke-width="1"/>"#),
             _ => {
                 let (mx, my) = ((px + x) / 2.0 - (y - py) * 0.12, (py + y) / 2.0 + (x - px) * 0.12);
                 let (color, op, w) = if n.faded { (grey, 0.3, 1.2) } else { (brand, 0.55, 2.0) };
-                write!(out, r#"<path d="M{px} {py}Q{mx} {my} {x} {y}" fill="none" stroke="{color}" stroke-opacity="{}" stroke-width="{w}"/>"#, if far { 0.1 } else { op })
+                write!(out, r#"<path d="M{px} {py}Q{mx} {my} {x} {y}" fill="none" stroke="{color}" stroke-opacity="{op}" stroke-width="{w}"/>"#)
             }
         };
     }
@@ -268,7 +266,7 @@ fn drawing(nodes: &[Node], shown: &[usize], chosen: &[Rc<str>], hover: Option<Ho
         let n = &nodes[i];
         let on = chosen.contains(&n.key);
         let r = n.radius();
-        let _ = write!(out, r#"<g transform="translate({} {})" opacity="{}">"#, n.at.0, n.at.1, opacity(nodes, i, hover));
+        let _ = write!(out, r#"<g transform="translate({} {})" opacity="{}">"#, n.at.0, n.at.1, opacity(n));
         let mut circle = |r: f64, rest: String| { let _ = write!(out, r#"<circle r="{r}" {rest}/>"#); };
         match n.kind {
             Kind::Client => {
@@ -299,19 +297,42 @@ fn drawing(nodes: &[Node], shown: &[usize], chosen: &[Rc<str>], hover: Option<Ho
     }
     out
 }
-fn opacity(nodes: &[Node], i: usize, hover: Option<Hover>) -> f64 {
-    let n = &nodes[i];
-    if hover.is_some_and(|h| h.hides(nodes, i)) { 0.16 } else if n.faded { 0.5 } else { 1.0 }
+fn opacity(n: &Node) -> f64 {
+    if n.faded { 0.5 } else { 1.0 }
 }
 fn cut(s: &str, len: usize) -> String {
     if s.chars().count() > len { s.chars().take(len - 1).chain(['…']).collect() } else { s.to_owned() }
 }
 
-/// Everything on the map, drawn at its real size; the view moves and scales it.
+/// What a part of the drawing shows.
+#[derive(Clone, PartialEq)]
+enum Part {
+    /// All but the clients that are being moved
+    Rest(Vec<usize>),
+    /// The clients that are being moved: only these are drawn again at every step
+    Held(Vec<usize>),
+    /// What the pointer is on, over the rest that is paler
+    Lit(Hover),
+}
+
+/// A part of the map, drawn at its real size; the view moves and scales it.
 #[component]
-fn Drawing(nodes: Memo<Vec<Node>>, shown: Memo<Vec<usize>>, chosen: Signal<Vec<Rc<str>>>, hover: Signal<Option<Hover>>, names: Memo<(bool, bool)>, still: bool) -> Element {
-    let (nodes, shown, chosen) = (nodes.read(), shown.read(), chosen.read());
-    let hover = if still { hover() } else { None };
+fn Drawing(nodes: Memo<Vec<Node>>, shown: Memo<Vec<usize>>, chosen: Signal<Vec<Rc<str>>>, names: Memo<(bool, bool)>, part: ReadSignal<Part>) -> Element {
+    // (where the things that are not moved are does not change while others are)
+    let own = use_memo(move || {
+        let n = nodes.read();
+        let part = part.read();
+        let is_in = |i: &usize| match &*part { Part::Rest(c) => !c.contains(&n[*i].client), Part::Held(c) => c.contains(&n[*i].client), Part::Lit(h) => *i < n.len() && !h.hides(&n, *i) };
+        shown.read().iter().filter(|i| is_in(i)).map(|i| (*i, n[*i].clone())).collect::<Vec<_>>()
+    });
+    let own = own.read();
+    let hover = if let Part::Lit(h) = &*part.read() { Some(*h) } else { None };
+    // a list of its own, with the parents where they are now
+    let place = |i: usize| own.iter().position(|o| o.0 == i);
+    let nodes: Vec<Node> = own.iter().map(|(_, n)| Node { parent: n.parent.and_then(place), ..n.clone() }).collect();
+    let shown: Vec<usize> = (0..nodes.len()).collect();
+    let hovered = hover.and_then(|h| place(h.node));
+    let chosen = chosen.read();
     let (names, task_names) = names();
     let Some((x, y, w, h)) = bounds(shown.iter().map(|i| &nodes[*i])) else { return VNode::empty() };
     // room for the names around
@@ -321,13 +342,13 @@ fn Drawing(nodes: Memo<Vec<Node>>, shown: Memo<Vec<usize>>, chosen: Signal<Vec<R
         let top = py - size * 0.863;
         let place = if middle { "justify-center" } else { "" };
         rsx! {
-            div { key: "{nodes[i].key}{size}", class: "absolute w-0 flex whitespace-nowrap leading-none map-name {place} {class}", dir: "ltr", style: "left:{px}px;top:{top}px;font-size:{size}px;opacity:{opacity(&nodes, i, hover)}", span { dir: fmt::direction(&s), "{s}" } }
+            div { key: "{nodes[i].key}{size}", class: "absolute w-0 flex whitespace-nowrap leading-none map-name {place} {class}", dir: "ltr", style: "left:{px}px;top:{top}px;font-size:{size}px;opacity:{opacity(&nodes[i])}", span { dir: fmt::direction(&s), "{s}" } }
         }
     };
-    let on = |i: usize| chosen.contains(&nodes[i].key) || hover.is_some_and(|h| h.node == i);
+    let on = |i: usize| chosen.contains(&nodes[i].key) || hovered == Some(i);
     let of = |k: Kind| shown.iter().copied().filter(|i| nodes[*i].kind == k).collect::<Vec<_>>();
     rsx! {
-        svg { class: "absolute", style: "left:{x}px;top:{y}px", width: "{w}", height: "{h}", view_box: "{x} {y} {w} {h}", dangerous_inner_html: drawing(&nodes, &shown, &chosen, hover) }
+        svg { class: "absolute", style: "left:{x}px;top:{y}px", width: "{w}", height: "{h}", view_box: "{x} {y} {w} {h}", dangerous_inner_html: drawing(&nodes, &shown, &chosen) }
         for i in of(Kind::Note) {
             {
                 let n = &nodes[i];
@@ -336,7 +357,7 @@ fn Drawing(nodes: Memo<Vec<Node>>, shown: Memo<Vec<usize>>, chosen: Signal<Vec<R
                 let words = n.row.s("content").to_owned();
                 rsx! {
                     div { key: "{n.key}", class: "absolute p-1.5 pt-1 rounded-[3px] text-[8.5px] leading-[1.3] text-ink overflow-hidden sticky-note {class}", class: if on(i) && chosen.contains(&n.key) { "ring-2 ring-brand" },
-                        style: "left:{n.at.0 - NOTE.0 / 2.0}px;top:{n.at.1}px;width:{NOTE.0}px;height:{NOTE.1}px;opacity:{opacity(&nodes, i, hover)}",
+                        style: "left:{n.at.0 - NOTE.0 / 2.0}px;top:{n.at.1}px;width:{NOTE.0}px;height:{NOTE.1}px;opacity:{opacity(&nodes[i])}",
                         div { class: "flex items-center gap-1 text-[7.5px] font-bold uppercase tracking-wider text-ink-3 mb-0.5", Icon { n: "sticky-note", s: 8.0 } {t("note")} if n.row.b("important") { Icon { n: "star", s: 7.0, fill: true } } }
                         div { dir: fmt::direction(&words), class: "line-clamp-4 whitespace-pre-wrap break-words", "{words}" }
                         if n.more > 0 { span { class: "absolute bottom-0.5 end-1 font-bold text-ink-3", "+{n.more}" } }
@@ -348,7 +369,7 @@ fn Drawing(nodes: Memo<Vec<Node>>, shown: Memo<Vec<usize>>, chosen: Signal<Vec<R
             {
                 let n = &nodes[i];
                 rsx! {
-                    div { key: "{n.key}", class: "absolute", style: "left:{n.at.0 - CLIENT_R}px;top:{n.at.1 - CLIENT_R}px;width:{CLIENT_R * 2.0}px;height:{CLIENT_R * 2.0}px;opacity:{opacity(&nodes, i, hover)}",
+                    div { key: "{n.key}", class: "absolute", style: "left:{n.at.0 - CLIENT_R}px;top:{n.at.1 - CLIENT_R}px;width:{CLIENT_R * 2.0}px;height:{CLIENT_R * 2.0}px;opacity:{opacity(&nodes[i])}",
                         ClientAvatar { row: n.row.clone(), size: CLIENT_R * 2.0 }
                         div { class: "absolute w-[19px] h-[19px] rounded-full bg-card text-ink-2 grid place-items-center", style: "left:49px;top:49px;border:1.5px solid {ink(status_ink(n.row.s(\"status\")))}", Icon { n: "users", s: 10.0, w: 2.2 } }
                     }
@@ -369,20 +390,19 @@ fn Drawing(nodes: Memo<Vec<Node>>, shown: Memo<Vec<usize>>, chosen: Signal<Vec<R
 /// Points that show how the map moves.
 #[component]
 fn Grid(view: Signal<View>, area: Signal<Rect>) -> Element {
-    let (v, (.., w, h)) = (view(), area());
-    let mut step = 28.0 * v.k;
-    while step < 16.0 { step *= 2.0 }
-    let mut d = String::new();
-    let mut y = v.y.rem_euclid(step);
-    while y < h {
-        let mut x = v.x.rem_euclid(step);
-        while x < w {
-            let _ = write!(d, "M{x:.1} {y:.1}h.01");
-            x += step;
+    let step = use_memo(move || { let mut s = 28.0 * view.read().k; while s < 16.0 { s *= 2.0 } s });
+    let points = use_memo(move || {
+        let ((.., w, h), step) = (area(), step());
+        let mut d = String::new();
+        for y in 0..=(h / step) as i32 + 1 {
+            for x in 0..=(w / step) as i32 + 1 { let _ = write!(d, "M{:.1} {:.1}h1.6v1.6h-1.6z", f64::from(x) * step, f64::from(y) * step); }
         }
-        y += step;
-    }
-    rsx! { svg { class: "absolute inset-0", width: "{w}", height: "{h}", dangerous_inner_html: r#"<path d="{d}" stroke="{ink("ink-3")}" stroke-opacity=".3" stroke-width="2" stroke-linecap="round"/>"# } }
+        (w + step, h + step, d)
+    });
+    let (v, step, points) = (view(), step(), points.read());
+    let (w, h, d) = &*points;
+    // one step further shows the same points: only their place changes when the map moves
+    rsx! { svg { class: "absolute", style: "left:{v.x.rem_euclid(step) - step}px;top:{v.y.rem_euclid(step) - step}px", width: "{w + step}", height: "{h + step}", dangerous_inner_html: r#"<path d="{d}" fill="{ink("ink-3")}" fill-opacity=".3"/>"# } }
 }
 
 /* ── The screen ─────────────────────────────────────── */
@@ -435,6 +455,8 @@ pub fn WorkMap() -> Element {
     let mut chosen = use_signal(Vec::<Rc<str>>::new);
     let mut panel = use_signal(|| None::<Rc<str>>);
     let mut hover = use_signal(|| None::<Hover>);
+    // what the pointer was on fades out while the next thing lights up
+    let mut lit = use_signal(Vec::<(Hover, bool)>::new);
     let mut held = use_signal(|| None::<Move>);
     let mut boxed = use_signal(|| None::<Rect>);
     let mut gesture = use_signal(|| None::<Gesture>);
@@ -469,6 +491,26 @@ pub fn WorkMap() -> Element {
         hover.set(None);
         if panel.peek().as_ref().is_some_and(|k| !n.iter().any(|x| x.key == *k)) { panel.set(None) }
     });
+    use_effect(move || {
+        let h = hover();
+        let mut l = lit.peek().clone();
+        let is_now = |x: &Hover| h.is_some_and(|h| (h.client, h.project) == (x.client, x.project));
+        for x in &mut l { x.1 = is_now(&x.0); if x.1 && let Some(h) = h { x.0 = h } }
+        if let Some(h) = h && !l.iter().any(|x| x.1) { l.push((h, true)) }
+        if *lit.peek() != l { lit.set(l) }
+        spawn(async move {
+            futures_timer::Delay::new(std::time::Duration::from_millis(260)).await;
+            if hover.peek().as_ref().map(|h| (h.client, h.project)) == h.map(|h| (h.client, h.project)) && lit.peek().iter().any(|x| !x.1) { lit.write().retain(|x| x.1) }
+        });
+    });
+    let held_clients = use_memo(move || {
+        let (h, n) = (held.read(), base.read());
+        let mut c: Vec<usize> = h.as_ref().map_or(vec![], |m| n.iter().filter(|x| m.keys.contains(&x.key)).map(|x| x.client).collect());
+        c.dedup();
+        c
+    });
+    let rest = use_memo(move || Part::Rest(held_clients()));
+    let mine = use_memo(move || Part::Held(held_clients()));
     use_keys(move |k| match k.key.as_str() {
         "Escape" if !chosen.peek().is_empty() || panel.peek().is_some() => { chosen.set(vec![]); panel.set(None); true }
         "a" | "A" if k.ctrl && *inside.peek() => { let n = nodes.peek(); chosen.set(shown.peek().iter().map(|i| n[*i].key.clone()).collect()); true }
@@ -592,6 +634,18 @@ pub fn WorkMap() -> Element {
         menu(&e, items);
     };
 
+    // going from one thing to the next, the map does not light up in between
+    let turn = use_hook(|| Rc::new(std::cell::Cell::new(0u32)));
+    let mut point_at = move |h: Option<Hover>| {
+        turn.set(turn.get() + 1);
+        if *hover.peek() == h { return; }
+        if h.is_some() { return hover.set(h); }
+        let (turn, now) = (turn.clone(), turn.get());
+        spawn(async move {
+            futures_timer::Delay::new(std::time::Duration::from_millis(120)).await;
+            if turn.get() == now { hover.set(None) }
+        });
+    };
     let v = view();
     let is_empty = shown.read().is_empty();
     let middle = move || { let a = *area.peek(); (a.2 / 2.0, a.3 / 2.0) };
@@ -629,7 +683,7 @@ pub fn WorkMap() -> Element {
             div { class: "relative flex-1 min-h-0 mx-10 mb-6 rounded-[28px] bg-soft/60 dark:bg-[#0d1218] ring-1 ring-line/50 overflow-hidden select-none", class: if hover.read().is_some() { "cursor-pointer" },
                 onmounted: move |e| { frame.set(Some(e.data())); measure() }, onresize: move |_| measure(),
                 onpointerenter: move |_| inside.set(true), onpointerleave: move |_| { inside.set(false); hover.set(None) },
-                onpointermove: move |e| if gesture.peek().is_some() { moving_here(e) } else { let h = under(local(e.client_coordinates())).map(|i| Hover::new(&nodes.peek(), i)); if *hover.peek() != h { hover.set(h) } },
+                onpointermove: move |e| if gesture.peek().is_some() { moving_here(e) } else { let h = under(local(e.client_coordinates())).map(|i| Hover::new(&nodes.peek(), i)); point_at(h) },
                 onpointerdown: down, onpointerup: up_here, oncontextmenu: menu_at,
                 onwheel: move |e| {
                     e.prevent_default();
@@ -640,7 +694,9 @@ pub fn WorkMap() -> Element {
                 Grid { view, area }
                 if is_empty { div { class: "absolute inset-0 grid place-items-center", Empty { icon: "waypoints", title: t("mapEmpty"), text: t("mapEmptyText"), class: "bg-transparent" } } }
                 div { class: "absolute left-0 top-0 w-0 h-0", dir: "ltr", style: "transform-origin:0 0;transform:translate({v.x}px,{v.y}px) scale({v.k})",
-                    Drawing { nodes, shown, chosen, hover, names, still: held.read().is_none() }
+                    div { class: "absolute map-part", style: if hover.read().is_some() && held.read().is_none() { "opacity:.16" } else { "opacity:1" }, Drawing { nodes, shown, chosen, names, part: rest } }
+                    if held.read().is_some() { Drawing { nodes, shown, chosen, names, part: mine } }
+                    else { for (h, on) in lit() { div { key: "{h.client}-{h.project:?}", class: "absolute map-part map-lit", style: if on { "opacity:1" } else { "opacity:0" }, Drawing { nodes, shown, chosen, names, part: Part::Lit(h) } } } }
                 }
                 if let Some((x, y, w, h)) = boxed() { div { class: "absolute border border-dashed border-brand bg-brand/10", style: "left:{x * v.k + v.x}px;top:{y * v.k + v.y}px;width:{w * v.k}px;height:{h * v.k}px" } }
                 div { class: "absolute bottom-4 end-4 flex flex-col gap-1 p-1 rounded-2xl bg-card/95 shadow-pop ring-1 ring-line/50", onpointerdown: move |e| e.stop_propagation(),
@@ -671,16 +727,21 @@ pub fn WorkMap() -> Element {
 /// The whole map in a corner, with the part on screen.
 #[component]
 fn SmallMap(nodes: Memo<Vec<Node>>, shown: Memo<Vec<usize>>, limits: Rect, view: Signal<View>, area: Signal<Rect>) -> Element {
-    let (s, v, a, nodes) = (mini_scale(limits), view(), area(), nodes.read());
-    let mut out = String::new();
-    for n in shown.read().iter().map(|i| &nodes[*i]) {
-        let (r, color, op) = match n.kind { Kind::Client => (3.2, "brand", 0.9), Kind::Project => (2.0, "ok", 0.9), Kind::Task => (1.2, "ink-3", 0.6), Kind::Note => (1.2, "warn", 0.9) };
-        let _ = write!(out, r#"<circle cx="{}" cy="{}" r="{r}" fill="{}" opacity="{op}"/>"#, n.at.0 * s.k + s.x, n.at.1 * s.k + s.y, ink(color));
-    }
+    let (s, v, a) = (mini_scale(limits), view(), area());
+    let points = use_memo(use_reactive!(|limits| {
+        let (s, nodes) = (mini_scale(limits), nodes.read());
+        let mut out = String::new();
+        for n in shown.read().iter().map(|i| &nodes[*i]) {
+            let (r, color, op) = match n.kind { Kind::Client => (3.2, "brand", 0.9), Kind::Project => (2.0, "ok", 0.9), Kind::Task => (1.2, "ink-3", 0.6), Kind::Note => (1.2, "warn", 0.9) };
+            let _ = write!(out, r#"<circle cx="{:.1}" cy="{:.1}" r="{r}" fill="{}" opacity="{op}"/>"#, n.at.0 * s.k + s.x, n.at.1 * s.k + s.y, ink(color));
+        }
+        out
+    }));
     let (x, y) = (-v.x / v.k * s.k + s.x, -v.y / v.k * s.k + s.y);
-    let brand = ink("brand");
-    let _ = write!(out, r#"<rect x="{x}" y="{y}" width="{}" height="{}" fill="{brand}" fill-opacity=".08" stroke="{brand}" stroke-width="1.2" rx="3"/>"#, (a.2 / v.k * s.k).max(4.0), (a.3 / v.k * s.k).max(4.0));
-    rsx! { svg { class: "block", width: "{MINI.0}", height: "{MINI.1}", view_box: "0 0 {MINI.0} {MINI.1}", dangerous_inner_html: out } }
+    rsx! {
+        svg { class: "block", width: "{MINI.0}", height: "{MINI.1}", view_box: "0 0 {MINI.0} {MINI.1}", dangerous_inner_html: points() }
+        div { class: "absolute rounded-[3px] border border-brand bg-brand/10", style: "left:{x}px;top:{y}px;width:{(a.2 / v.k * s.k).max(4.0)}px;height:{(a.3 / v.k * s.k).max(4.0)}px" }
+    }
 }
 
 /* ── The details of a thing, beside the map ─────────── */

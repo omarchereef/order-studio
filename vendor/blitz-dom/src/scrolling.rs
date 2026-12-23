@@ -129,14 +129,20 @@ pub(crate) struct ScrollToState {
     pub(crate) start_time: f64,
     /// Total duration of the animation in milliseconds.
     pub(crate) duration: f64,
+    /// Order Studio: moved by the wheel, which starts at once and slows down
+    pub(crate) by_wheel: bool,
 }
 
 impl ScrollToState {
+    fn eased(&self) -> f64 {
+        let t = self.progress();
+        if self.by_wheel { 1.0 - (1.0 - t).powi(3) } else { ease_in_out_cubic(t) }
+    }
     fn progress(&self) -> f64 {
         let time_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
-            .as_millis() as u64 as f64;
+            .as_secs_f64() * 1000.0;
         if self.duration <= 0.0 {
             1.0
         } else {
@@ -224,7 +230,7 @@ impl BaseDocument {
             if current == end || state.start == end {
                 self.scroll_animation = ScrollAnimationState::None;
             } else if end != state.end {
-                let eased = ease_in_out_cubic(state.progress());
+                let eased = state.eased();
                 if eased >= 1.0 {
                     self.scroll_animation = ScrollAnimationState::None;
                 } else if let ScrollAnimationState::ScrollTo(state) = &mut self.scroll_animation {
@@ -586,7 +592,7 @@ impl BaseDocument {
         let start_time = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
-            .as_millis() as u64 as f64;
+            .as_secs_f64() * 1000.0;
 
         self.scroll_animation = ScrollAnimationState::ScrollTo(ScrollToState {
             target,
@@ -594,10 +600,41 @@ impl BaseDocument {
             end,
             start_time,
             duration: Self::SMOOTH_SCROLL_DURATION_MS,
+            by_wheel: false,
         });
 
         // Ensure the frame loop runs so the animation is driven to completion.
         self.shell_provider.request_redraw();
+    }
+
+    /// Order Studio: a turn of the wheel glides to where it leads, and another one goes on from there. Returns false
+    /// when there is nothing to glide: what scrolls its own content, or the end of everything.
+    pub(crate) fn glide(&mut self, from: Option<NodeId>, x: f64, y: f64) -> bool {
+        let mut target = Some(from.map_or(ScrollTarget::Viewport, ScrollTarget::Node));
+        while let Some(at) = target {
+            let at = self.canonical_scroll_target(at);
+            if let ScrollTarget::Node(id) = at {
+                let Some(node) = self.nodes.get(id) else { return false };
+                if node.subdoc().is_some() || node.element_data().is_some_and(|e| e.text_input_data().is_some_and(|t| t.is_multiline)) { return false; }
+            }
+            let (start, min, max) = self.scroll_state(at, false);
+            let before = match &self.scroll_animation {
+                ScrollAnimationState::ScrollTo(s) if s.target == at && s.by_wheel => s.end,
+                _ => start,
+            };
+            let end = Point { x: (before.x - x).clamp(min.x.min(max.x), max.x), y: (before.y - y).clamp(min.y.min(max.y), max.y) };
+            if end != before {
+                self.start_scroll_animation(at, end);
+                if let ScrollAnimationState::ScrollTo(s) = &mut self.scroll_animation { s.duration = 180.0; s.by_wheel = true; }
+                return true;
+            }
+            // still on the way to the end: the parent does not take over
+            if before != start { return true; }
+            let contains = self.contains_scroll(at);
+            if (y != 0.0 && contains.y) || (x != 0.0 && contains.x) { return true; }
+            target = self.next_scroller_in_chain(at);
+        }
+        false
     }
 
     fn should_scroll_smoothly(&self, target: ScrollTarget, behavior: ScrollBehavior) -> bool {
@@ -792,7 +829,7 @@ impl BaseDocument {
                 let time_ms = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .unwrap()
-                    .as_millis() as u64 as f64;
+                    .as_secs_f64() * 1000.0;
 
                 let time_diff_ms = time_ms - fling_state.last_seen_time;
 
@@ -816,7 +853,7 @@ impl BaseDocument {
                 let scroll_to = scroll_to.clone();
                 // Normalised progress through the animation, clamped to [0, 1].
                 let progress = scroll_to.progress();
-                let eased = ease_in_out_cubic(progress);
+                let eased = scroll_to.eased();
 
                 // Interpolate the target offset and move to it.
                 let target = Point {
