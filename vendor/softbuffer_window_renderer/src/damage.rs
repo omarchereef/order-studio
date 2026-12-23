@@ -266,11 +266,18 @@ fn compare(old: &Frame, new: &Frame, scroll: Option<Scroll>, damage: &mut Damage
     let (a, b) = (&old.scene.commands, &new.scene.commands);
     let moved: Vec<bool> = match scroll { Some(s) => (0..a.len()).map(|i| i != s.was && !(matches!(a[i], RenderCommand::PopLayer) && old.info[i].layer == Some(s.was as u32)) && old.inside(i, s.was)).collect(), None => vec![false; a.len()] };
     let by = scroll.map_or(0, |s| s.by);
-    let eq = |i: usize, j: usize| same(&a[i], &b[j], Vec2::new(0.0, if moved[i] { f64::from(by) } else { 0.0 }));
+    // the layers that are in both frames: (where the new one is)
+    let mut pair = vec![u32::MAX; a.len()];
+    // the end of a layer is only the same as the end of the same layer
+    let eq = |pair: &[u32], i: usize, j: usize| match (&a[i], &b[j]) {
+        (RenderCommand::PopLayer, RenderCommand::PopLayer) => old.info[i].layer.map(|l| pair[l as usize]) == new.info[j].layer,
+        (x, y) => same(x, y, Vec2::new(0.0, if moved[i] { f64::from(by) } else { 0.0 })),
+    };
     let was = |i: usize| if let (true, Some(s)) = (moved[i], scroll) { old.info[i].area.moved(by).and(s.area) } else { old.info[i].area };
     let (mut i, mut j) = (0, 0);
     while i < a.len() || j < b.len() {
-        if i < a.len() && j < b.len() && eq(i, j) {
+        if i < a.len() && j < b.len() && eq(&pair, i, j) {
+            pair[i] = j as u32;
             // the same, but cut by a layer that is not the same: the layer is drawn again anyway. What was cut by the
             // edge of the scrolled part is in the part that came in.
             i += 1;
@@ -278,7 +285,7 @@ fn compare(old: &Frame, new: &Frame, scroll: Option<Scroll>, damage: &mut Damage
             continue;
         }
         // the next place where both go on in the same way
-        let fits = |i: usize, j: usize| i < a.len() && j < b.len() && !matches!(b[j], RenderCommand::PopLayer) && eq(i, j) && (i + 1 >= a.len() || j + 1 >= b.len() || eq(i + 1, j + 1) || eq(i, j) && matches!(b[j], RenderCommand::GlyphRun(_)));
+        let fits = |i: usize, j: usize| i < a.len() && j < b.len() && eq(&pair, i, j) && (i + 1 >= a.len() || j + 1 >= b.len() || eq(&pair, i + 1, j + 1) || matches!(b[j], RenderCommand::GlyphRun(_) | RenderCommand::PopLayer));
         let next = (1..400usize).find_map(|d| (0..=d).find(|k| fits(i + k, j + d - k)).map(|k| (i + k, j + d - k)));
         let (i1, j1) = next.unwrap_or((a.len(), b.len()));
         if std::env::var("DAMAGE").is_ok() { eprintln!("{i}..{i1} {j}..{j1} {:?}\n   {:?}", a.get(i), b.get(j)) }

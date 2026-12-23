@@ -141,6 +141,11 @@ pub struct VelloCpuScenePainter {
     glyph_caching: bool,
 }
 
+/// Order Studio: every drawing thread keeps memory of its own, and for the small parts that are drawn they gain little.
+pub(crate) fn context(width: u16, height: u16) -> vello_cpu::RenderContext {
+    vello_cpu::RenderContext::new_with(width, height, vello_cpu::RenderSettings { num_threads: 0, ..Default::default() })
+}
+
 impl VelloCpuScenePainter {
     pub fn new(width: u16, height: u16) -> Self {
         Self::with_image_cache_config(width, height, ImageCacheConfig::default())
@@ -148,7 +153,7 @@ impl VelloCpuScenePainter {
 
     pub fn with_image_cache_config(width: u16, height: u16, config: ImageCacheConfig) -> Self {
         Self {
-            render_ctx: vello_cpu::RenderContext::new(width, height),
+            render_ctx: context(width, height),
             resources: vello_cpu::Resources::new(),
             image_cache: ImageCache::new(config),
             pattern_cache: HashMap::new(),

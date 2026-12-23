@@ -93,6 +93,7 @@ impl App {
             let event = t.elapsed().as_secs_f64() * 1000.0;
             let [a, b, c] = self.frame();
             std::thread::sleep(Duration::from_secs_f64(1.0 / 60.0).saturating_sub(t.elapsed()));
+            if std::env::var("EACH").is_ok() { eprintln!("FRAME {i}: {a:.1} {b:.1} {c:.1}"); }
             all.push([event + a + b + c, event, a, b, c]);
         }
         all.sort_by(|a, b| a[0].total_cmp(&b[0]));
@@ -165,7 +166,8 @@ fn main() {
     let (cx, cy) = (w as f32 * 0.6, h as f32 * 0.6);
     let rounds: usize = std::env::var("ROUNDS").ok().and_then(|n| n.parse().ok()).unwrap_or(3);
     for round in 0..rounds {
-        for page in ["/", "/projects", "/clients", "/tasks", "/boards/1", "/notes", "/finance", "/invoices", "/map"] {
+        let only = std::env::var("PAGE").unwrap_or_default();
+        for page in ["/", "/projects", "/clients", "/tasks", "/boards/1", "/notes", "/finance", "/invoices", "/map"].into_iter().filter(|p| only.is_empty() || *p == only) {
             app.doc.vdom.in_scope(ScopeId::ROOT, || ui::ctx::go(page));
             if round == 0 { app.measure(&format!("{page} open"), 1, |_, _| {}); }
             app.settle();
