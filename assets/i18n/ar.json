@@ -715,7 +715,7 @@
  "copyConfig": "نسخ الإعداد",
  "claudeRemoved": "تمت الإزالة من Claude Desktop",
  "disconnect": "فك الربط",
- "claudeRestart": "أعد تشغيل Claude Desktop بعد الربط. يجب أن يكون Order Studio مفتوحًا أثناء عمل Claude (يُفتح تلقائيًا عند الحاجة).",
+ "claudeRestart": "أعد تشغيل Claude Desktop بعد الربط. يعمل Claude حتى عندما يكون Order Studio مغلقًا.",
  "workMap": "خريطة العمل",
  "workMapSub": "العملاء ومشاريعهم ومهامهم وملاحظاتهم كخريطة حيّة. العجلة للتكبير والسحب للتحريك.",
  "invoices": "الفواتير",

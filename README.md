@@ -4,8 +4,8 @@
 Clients · projects · tasks · Kanban boards · quick notes · finance · invoices with your signature & stamp · a visual work map · works with Claude.</p>
 
 <p align="center">
-  <a href="https://github.com/OMC13/order-studio/releases/latest"><img src="https://img.shields.io/github/v/release/OMC13/order-studio?label=download&color=3525CD" alt="Latest release"></a>
-  <a href="https://github.com/OMC13/order-studio/releases"><img src="https://img.shields.io/github/downloads/OMC13/order-studio/total?color=6A2EE8" alt="Downloads"></a>
+  <a href="https://github.com/omarchereef/order-studio/releases/latest"><img src="https://img.shields.io/github/v/release/omarchereef/order-studio?label=download&color=3525CD" alt="Latest release"></a>
+  <a href="https://github.com/omarchereef/order-studio/releases"><img src="https://img.shields.io/github/downloads/omarchereef/order-studio/total?color=6A2EE8" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-2E9BFF" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
   <a href="https://ba9chich.com/en/omarcherifx33"><img src="https://img.shields.io/badge/support-Ba9chich-e8557a" alt="Support on Ba9chich"></a>
@@ -17,18 +17,18 @@ Clients · projects · tasks · Kanban boards · quick notes · finance · invoi
   <tr><th>Version</th><th>Download</th><th>Requirements</th></tr>
   <tr>
     <td><b>⭐ Installer (recommended)</b><br><sub>Installs in seconds, no admin rights, updates itself</sub></td>
-    <td align="center"><a href="https://github.com/OMC13/order-studio/releases/latest/download/OrderStudio-Setup-x64.exe"><img src="https://img.shields.io/badge/Download-Setup%20.exe-3525CD?style=for-the-badge&logo=windows&logoColor=white" alt="Download the installer"></a></td>
+    <td align="center"><a href="https://github.com/omarchereef/order-studio/releases/latest/download/OrderStudio-Setup-x64.exe"><img src="https://img.shields.io/badge/Download-Setup%20.exe-3525CD?style=for-the-badge&logo=windows&logoColor=white" alt="Download the installer"></a></td>
     <td>Windows 10 / 11 (64-bit)</td>
   </tr>
   <tr>
     <td><b>Portable</b><br><sub>Unzip and run <code>OrderStudio.exe</code>, nothing installed</sub></td>
-    <td align="center"><a href="https://github.com/OMC13/order-studio/releases/latest/download/OrderStudio-Portable-x64.zip"><img src="https://img.shields.io/badge/Download-Portable%20.zip-555E6B?style=flat-square&logo=windows&logoColor=white" alt="Download the portable version"></a></td>
+    <td align="center"><a href="https://github.com/omarchereef/order-studio/releases/latest/download/OrderStudio-Portable-x64.zip"><img src="https://img.shields.io/badge/Download-Portable%20.zip-555E6B?style=flat-square&logo=windows&logoColor=white" alt="Download the portable version"></a></td>
     <td>Windows 10 / 11 (64-bit)</td>
   </tr>
   <tr>
     <td><b>Source code</b><br><sub>For developers only</sub></td>
-    <td align="center"><a href="https://github.com/OMC13/order-studio/archive/refs/heads/main.zip"><img src="https://img.shields.io/badge/Download-Source%20.zip-555E6B?style=flat-square&logo=github&logoColor=white" alt="Download the source code"></a></td>
-    <td>Node.js 22</td>
+    <td align="center"><a href="https://github.com/omarchereef/order-studio/archive/refs/heads/main.zip"><img src="https://img.shields.io/badge/Download-Source%20.zip-555E6B?style=flat-square&logo=github&logoColor=white" alt="Download the source code"></a></td>
+    <td>Rust</td>
   </tr>
 </table>
 
@@ -94,35 +94,38 @@ No account, no cloud. Everything lives in one SQLite file in `%APPDATA%\Order St
 ## 💜 Support Order Studio
 Order Studio is free and open source, and I build it in my spare time. If it helps you, you can support its development with a small tip on **[Ba9chich](https://ba9chich.com/en/omarcherifx33)**. Every bit helps me keep improving it and building more free tools.
 
-You can also ⭐ **star this repository**, report bugs, suggest ideas in [Issues](https://github.com/OMC13/order-studio/issues), and share Order Studio with a friend.
+You can also ⭐ **star this repository**, report bugs, suggest ideas in [Issues](https://github.com/omarchereef/order-studio/issues), and share Order Studio with a friend.
 
 ---
 
 ## 🛠️ Build from source
-Requirements: Node.js 22+ (and NSIS to build the installer).
+Requirements: [Rust](https://rustup.rs) (and NSIS to build the installer).
 
 ```bash
-npm run setup             # install everything (root + client)
-npm run dev               # run in the browser (API on :3000, UI on :5173)
-npm run app               # run the desktop app
-npm run dist:win          # → dist/Order Studio/OrderStudio.exe (portable)
-npm run dist:installer    # → dist/OrderStudio-Setup-x.y.z-x64.exe (needs NSIS: choco install nsis / apt install nsis)
+cargo run                   # run the app
+cargo test                  # run the tests
+cargo build --release       # → target/release/OrderStudio.exe
 ```
 
-**Releasing:** raise `version` in `package.json` and push to `main`. The GitHub Action builds the installer and the portable zip, creates the tag and publishes the release (with the text from `RELEASE_NOTES.md`). Every installed copy of Order Studio then gets an update notification.
+`ORDER_STUDIO_DATA` chooses another data folder, to try things without touching your own: `ORDER_STUDIO_DATA=./demo OrderStudio seed-demo` fills it with sample data.
+After a change to the design (`assets/style/index.css`) or to the class names in `src/ui`, run `assets/style/build.sh` (needs Node.js, only for the Tailwind compiler).
+
+**Releasing:** raise `version` in `Cargo.toml` and push to `main`. The GitHub Action builds the installer and the portable zip, creates the tag and publishes the release (with the text from `RELEASE_NOTES.md`). Every installed copy of Order Studio then gets an update notification.
 
 ```
-Electron (main) ─ starts ─► Express API on 127.0.0.1 ─► SQLite (node:sqlite)
-   ├─ updater.js   GitHub Releases updates                  ├─ routes/   clients, projects, tasks, boards, notes, finance, invoices…
-   └─ window       React + Vite UI (client/)                └─ events    live refresh (SSE)
-MCP server (mcp/) ─ HTTP ─► the same local API   (Claude Desktop)
+OrderStudio.exe        one program in Rust, with no browser inside
+   ├─ src/store        the data and its rules ─► SQLite
+   ├─ src/ui           the interface: Dioxus components drawn by Blitz
+   ├─ src/pdf.rs       invoices as PDF
+   ├─ src/update.rs    GitHub Releases updates
+   └─ src/mcp          `OrderStudio.exe mcp`: the same data and rules for Claude Desktop
+vendor/                Blitz with small text corrections (search for "Order Studio")
 ```
-The local API listens only on `127.0.0.1`.
 
 ## Credits
 Created by **Omar Chereef** · [Ba9chich](https://ba9chich.com/en/omarcherifx33) · [Instagram](https://www.instagram.com/omar_chereef/) · [TikTok](https://www.tiktok.com/@omar_chereef)
 
-Built with [Electron](https://www.electronjs.org/), [React](https://react.dev/), [Vite](https://vitejs.dev/), [Tailwind CSS](https://tailwindcss.com/), [Framer Motion](https://www.framer.com/motion/), [dnd kit](https://dndkit.com/), [Recharts](https://recharts.org/), [Lucide](https://lucide.dev/) and the [Model Context Protocol SDK](https://github.com/modelcontextprotocol/typescript-sdk).
+Built with [Rust](https://www.rust-lang.org/), [Dioxus](https://dioxuslabs.com/), [Blitz](https://github.com/DioxusLabs/blitz), [SQLite](https://sqlite.org/), [krilla](https://github.com/LaurenzV/krilla), [Tailwind CSS](https://tailwindcss.com/) and [Lucide](https://lucide.dev/).
 
 ## License
 MIT © Omar Chereef

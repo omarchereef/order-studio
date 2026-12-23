@@ -1,12 +1,6 @@
-node_modules/
-client/node_modules/
-client/dist/
-mcp/dist/
 dist/
 
 # your data — never upload
-server/data/
-server/uploads/
 *.db
 *.db-wal
 *.db-shm

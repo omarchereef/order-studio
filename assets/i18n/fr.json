@@ -715,7 +715,7 @@
  "copyConfig": "Copier la config",
  "claudeRemoved": "Retiré de Claude Desktop",
  "disconnect": "Déconnecter",
- "claudeRestart": "Redémarrez Claude Desktop après la connexion. Order Studio doit être ouvert pendant que Claude travaille (il s’ouvre tout seul si besoin).",
+ "claudeRestart": "Redémarrez Claude Desktop après la connexion. Claude fonctionne même quand Order Studio est fermé.",
  "workMap": "Carte du travail",
  "workMapSub": "Clients, projets, tâches et notes sous forme de carte. Molette pour zoomer, glisser pour déplacer.",
  "invoices": "Factures",

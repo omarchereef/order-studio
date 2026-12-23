@@ -723,7 +723,7 @@
  "copyConfig": "Copy config",
  "claudeRemoved": "Removed from Claude Desktop",
  "disconnect": "Disconnect",
- "claudeRestart": "Restart Claude Desktop after connecting. Order Studio must be open while Claude works (it opens automatically if needed).",
+ "claudeRestart": "Restart Claude Desktop after connecting. Claude works even when Order Studio is closed.",
  "workMap": "Work map",
  "workMapSub": "Clients, their projects, tasks and notes as a living map. Scroll to zoom, drag to move.",
  "invoices": "Invoices",
