@@ -1,0 +1,38 @@
+[package]
+name = "order-studio"
+version = "3.0.0"
+description = "Local desktop manager for freelancers — clients, projects, tasks, boards, notes, finance & invoices."
+authors = ["Omar Chereef"]
+license = "MIT"
+repository = "https://github.com/omarchereef/order-studio"
+edition = "2024"
+publish = false
+
+[lib]
+name = "order_studio"
+path = "src/lib.rs"
+
+[[bin]]
+name = "OrderStudio"
+path = "src/main.rs"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+dirs = "6"
+getrandom = "0.3"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+# Small: one code unit, link-time optimisation, no debug symbols
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = true
+
+# The interface is drawn by the processor: keep the drawing crates fast in development builds too
+[profile.dev.package."*"]
+opt-level = 2
