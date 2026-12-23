@@ -40,7 +40,8 @@ fn step(max: f64) -> f64 {
     let rough = max / 4.0;
     let digits = rough.log10().floor() + 1.0;
     let (unit, scale) = (10f64.powf(digits), if digits == 1.0 { 0.1 } else { 0.05 });
-    (rough / unit / scale - 1e-9).ceil() * scale * unit
+    // rounded: 0.15 × 10000 is not exactly 1500 for a computer
+    ((rough / unit / scale - 1e-9).ceil() * scale * unit * 1e4).round() / 1e4
 }
 
 #[component]
@@ -58,9 +59,9 @@ fn Chart(data: Vec<(String, f64)>, days: bool) -> Element {
             }
             div { class: "absolute flex", style: "left:60px;right:4px;top:8px;height:240px",
                 for (i, (_, v)) in data.iter().enumerate() {
-                    div { key: "{i}", class: "flex-1 h-full flex items-end justify-center rounded-xl px-[5%]", class: if on() == Some(i) { "bg-brand-soft/70" }, onpointerenter: move |_| on.set(Some(i)), onpointerleave: move |_| on.set(None),
-                        div { class: "w-full max-w-[44px]", class: if days { "rounded-t-md" } else { "rounded-t-[10px] rounded-b" }, class: if i == last { "bg-gradient-to-b from-brand-2 to-brand" } else { "bg-brand" },
-                            style: format!("height:{}%;opacity:{}", v / (gap * 4.0) * 100.0, if i == last { 1.0 } else { 0.55 + i as f64 / last as f64 * 0.35 }) }
+                    div { key: "{i}", class: "flex-1 h-full flex flex-col justify-end items-center rounded-xl", style: "padding:0 {100 / (n * 6)}%", class: if on() == Some(i) { "bg-brand-soft/70" }, onpointerenter: move |_| on.set(Some(i)), onpointerleave: move |_| on.set(None),
+                        div { class: "w-full max-w-[44px]", class: if days { "rounded-t-md" } else { "rounded-t-[10px] rounded-b" }, class: "bg-gradient-to-b from-brand-2 to-brand",
+                            style: format!("height:{}px;opacity:{}", v / (gap * 4.0) * 240.0, if i == last { 1.0 } else { 0.55 + i as f64 / last as f64 * 0.35 }) }
                     }
                 }
             }

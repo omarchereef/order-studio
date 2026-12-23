@@ -160,11 +160,10 @@ pub fn Composer(note: Option<R>, #[props(default)] start: Vec<R>, #[props(defaul
     rsx! {
         div { class: "relative rounded-3xl transition-all duration-300 {paper(&color)}", class: if edited.is_none() { "shadow-soft dark:ring-1 dark:ring-line/60" }, class: if important { "ring-2 ring-warn/60" },
             div { class: "px-5 pt-4",
-                textarea { value: "{text}", placeholder: t("notePlaceholder"), class: "w-full bg-transparent outline-none resize-none text-ink placeholder:text-ink-3 leading-relaxed text-[15px]", style: "height:{height}px",
-                    onmounted: move |e| if modal { let d = e.data(); spawn(async move { let _ = d.set_focus(true).await; }); },
-                    onfocus: move |_| writing.set(true),
-                    oninput: move |e| { let v = e.value(); at.set(mention(&form.text("content"), &v)); row_on.set(0); form.set("content", v); },
-                    onkeydown: { let mut save = save.clone(); move |e: KeyboardEvent| {
+                TextBox { value: text.clone(), focus: modal, height: height as f64, placeholder: t("notePlaceholder"), class: "w-full text-ink leading-relaxed text-[15px]",
+                    onfocus: move |()| writing.set(true),
+                    onchange: move |v: String| { at.set(mention(&form.text("content"), &v)); row_on.set(0); form.set("content", v); },
+                    onkey: { let mut save = save.clone(); move |e: KeyboardEvent| {
                         let Key::Named(key) = e.key() else { return };
                         let ctrl = e.modifiers().ctrl() || e.modifiers().meta();
                         match key {
@@ -197,7 +196,7 @@ pub fn Composer(note: Option<R>, #[props(default)] start: Vec<R>, #[props(defaul
             if open {
                 div { class: "flex items-center gap-1 px-3 py-2.5 mt-1",
                     Popover { open: tags_open, width: 300.0, onopen: move |()| q.set(String::new()), trigger: rsx! { button { r#type: "button", title: t("tag"), class: "btn btn-ghost btn-icon h-9 w-9", Icon { n: "at-sign", s: 17.0 } } },
-                        TextBox { value: q(), focus: true, onchange: move |v| q.set(v), placeholder: t("searchToTag"), class: "w-full h-9 px-3 mb-1.5 rounded-xl bg-soft text-sm outline-none text-ink placeholder:text-ink-3" }
+                        TextBox { value: q(), focus: true, onchange: move |v| q.set(v), placeholder: t("searchToTag"), class: "w-full h-9 px-3 mb-1.5 rounded-xl bg-soft text-sm outline-none text-ink" }
                         if picks.is_empty() { p { class: "text-xs text-ink-3 text-center py-4", {t("noResults")} } }
                         for (kind, list) in picks {
                             div { key: "{kind}", MenuLabel { {t(&format!("{kind}s"))} }
@@ -253,7 +252,7 @@ fn Linked(text: String, class: String) -> Element {
     }
     parts.push((false, rest));
     rsx! {
-        p { class, dir: "auto",
+        p { class, dir: fmt::direction(&text),
             for (i, (link, s)) in parts.into_iter().enumerate() {
                 if link { span { key: "{i}", class: "text-brand-ink underline underline-offset-2 break-all cursor-pointer", onclick: { let url = s.to_owned(); move |e: MouseEvent| { e.stop_propagation(); open_url(&url) } }, "{s}" } } else { span { key: "{i}", "{s}" } }
             }
@@ -356,7 +355,7 @@ fn Grid(list: Vec<R>, sel: Selection) -> Element {
                     let id = n.id();
                     let view = n.clone();
                     rsx! {
-                        super::drag::Movable { key: "{id}", kind: "note", id, fixed: true, class: if sel.pick(id) == Pick::Yes { "rise rounded-md ring-2 ring-brand ring-offset-2 ring-offset-canvas" } else { "rise rounded-md" }, style: "animation-delay:{i.min(10) * 25}ms",
+                        super::drag::Movable { key: "{id}", kind: "note", id, fixed: true, class: if sel.pick(id) == Pick::Yes { "rise grid rounded-md ring-2 ring-brand ring-offset-2 ring-offset-canvas" } else { "rise grid rounded-md" }, style: "animation-delay:{i.min(10) * 25}ms",
                             NoteCard { n, onclick: move |e| if !sel.clicked(id, &e) { edit("noteView", &view) } }
                         }
                     }

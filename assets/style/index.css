@@ -96,11 +96,14 @@
   .btn-icon { @apply h-9 w-9 p-0 rounded-xl; }
 
   /* Inputs */
+  /* Arabic letters are joined: they are never spaced out */
+  [dir='rtl'] *:not([dir='ltr']) { letter-spacing: 0 !important; }
   [dir='rtl'] input:not([dir='ltr']), [dir='rtl'] textarea:not([dir='ltr']) { text-align: right; }
-  .field { @apply w-full h-11 px-3.5 rounded-xl bg-soft text-ink text-sm placeholder:text-ink-3 outline-none
+  .field { @apply w-full h-11 px-3.5 rounded-xl bg-soft text-ink text-sm outline-none
            ring-1 ring-transparent transition-all duration-200
-           hover:ring-line focus:ring-2 focus:ring-brand/45 focus:bg-card; }
-  textarea.field { @apply h-auto py-3 leading-relaxed resize-y; }
+           hover:ring-line; }
+  .field.writing { @apply ring-2 ring-brand/45 bg-card; }
+  .field.area { @apply h-auto py-3 leading-relaxed; }
   .label { @apply block mb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3; }
 
   /* Small type helpers */
@@ -121,7 +124,7 @@
 @layer utilities {
   .text-balance { text-wrap: balance; }
   /* solid "glass": no backdrop-filter — blur over large areas is the main GPU cost */
-  .glass { background: rgb(var(--card) / .97); }
+  .glass { background: rgb(var(--card)); }
   .rise { animation: rise .42s cubic-bezier(.22,1,.36,1) both; }
   .fade-in { animation: fadeIn .25s ease both; }
   @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

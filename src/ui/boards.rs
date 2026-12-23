@@ -180,8 +180,8 @@ fn CardFace(c: R, onopen: EventHandler<()>) -> Element {
                 if !labels.is_empty() { div { class: "flex flex-wrap gap-1 mb-2", for l in labels { span { key: "{l.s(\"color\")}", class: "h-[18px] min-w-[36px] px-2 rounded-full text-[10px] font-bold text-white flex items-center {label_color(l.s(\"color\"))}", {l.s("text").to_owned()} } } } }
                 div { class: "flex items-start gap-2",
                     button { onpointerdown: move |e| e.stop_propagation(), onclick: move |e| { e.stop_propagation(); patch(id, row! { "done": !done }) },
-                        class: "shrink-0 mt-[1px] w-[18px] h-[18px] rounded-full grid place-items-center transition-all", class: if done { "bg-ok text-white" } else { "ring-[1.5px] ring-ink-3/60 opacity-0 group-hover:opacity-100 -ms-[26px] group-hover:ms-0" }, if done { Icon { n: "check", s: 11.0, w: 3.0 } } }
-                    p { dir: "auto", class: "text-sm font-medium leading-snug break-words min-w-0 flex-1", class: if done { "text-ink-3 line-through" } else { "text-ink" }, {c.s("title").to_owned()} }
+                        class: "w-[18px] h-[18px] rounded-full grid place-items-center", class: if done { "shrink-0 mt-[1px] bg-ok text-white" } else { "absolute top-2.5 end-2.5 bg-card ring-[1.5px] ring-ink-3/60 hover:ring-ok opacity-0 group-hover:opacity-100 transition-opacity" }, if done { Icon { n: "check", s: 11.0, w: 3.0 } } }
+                    p { dir: fmt::direction(c.s("title")), class: "text-sm font-medium leading-snug break-words min-w-0 flex-1", class: if done { "text-ink-3 line-through" } else { "text-ink" }, {c.s("title").to_owned()} }
                 }
                 if c.b("due_date") || c.b("description") || !checks.is_empty() || c.b("client_id") || task {
                     div { class: "flex items-center flex-wrap gap-x-2.5 gap-y-1.5 mt-2.5 text-[11px] text-ink-3",
@@ -207,10 +207,9 @@ fn NewCard(list: i64, onclose: EventHandler<()>) -> Element {
     };
     rsx! {
         div { class: "fade-in",
-            textarea { value: "{title}", placeholder: t("cardTitlePh"), class: "w-full rounded-2xl bg-card ring-1 ring-brand/40 p-3 text-sm text-ink outline-none resize-none placeholder:text-ink-3", style: "height:64px",
-                onmounted: move |e| { let d = e.data(); spawn(async move { let _ = d.set_focus(true).await; }); },
-                oninput: move |e| title.set(e.value()),
-                onkeydown: move |e| match e.key() { Key::Named(NamedKey::Enter) if !e.modifiers().shift() => { e.prevent_default(); add(); } Key::Named(NamedKey::Escape) => onclose.call(()), _ => {} },
+            TextBox { value: title(), focus: true, height: 64.0, placeholder: t("cardTitlePh"), class: "w-full rounded-2xl bg-card ring-1 ring-brand/40 p-3 text-sm text-ink",
+                onchange: move |v| title.set(v),
+                onkey: move |e: KeyboardEvent| match e.key() { Key::Named(NamedKey::Enter) if !e.modifiers().shift() => { e.prevent_default(); add(); } Key::Named(NamedKey::Escape) => onclose.call(()), _ => {} },
             }
             div { class: "flex items-center gap-1.5 mt-1.5", button { class: "btn btn-primary btn-sm", onclick: move |_| add(), {t("addCard")} } button { class: "btn btn-ghost btn-icon h-8 w-8", onclick: move |_| onclose.call(()), Icon { n: "x" } } }
         }
@@ -436,7 +435,7 @@ fn CardModal(c: R, list: String, onclose: EventHandler<()>) -> Element {
                             if c.b("client_id") { div { p { class: "kicker mb-1.5", {t("client")} } span { class: "h-8 ps-1 pe-3 rounded-lg bg-soft text-sm font-semibold text-ink inline-flex items-center gap-2", ClientAvatar { row: c.clone(), size: 24.0 } {c.s("client_name").to_owned()} } } }
                         }
                     }
-                    Part { icon: "align-left", title: t("description"), textarea { class: "field w-full", style: "height:140px", value: form.text("description"), placeholder: t("cardDescPh"), oninput: move |e| form.set("description", e.value()), onblur: move |_| save_text.call(()) } }
+                    Part { icon: "align-left", title: t("description"), TextBox { class: "field area", height: 140.0, value: form.text("description"), placeholder: t("cardDescPh"), onchange: move |v: String| form.set("description", v), onblur: save_text } }
                     Part { icon: "check-square", title: t("checklist"), right: (!checks.is_empty()).then(|| rsx! { span { class: "text-xs font-bold text-ink-3", "{percent(ticked, checks.len())}%" } }),
                         if !checks.is_empty() { Progress { value: percent(ticked, checks.len()) as f64, bar: if ticked == checks.len() { "bg-ok" } else { "" }, class: "mb-3" } }
                         div { class: "space-y-1",
@@ -449,7 +448,7 @@ fn CardModal(c: R, list: String, onclose: EventHandler<()>) -> Element {
                                     rsx! {
                                         div { key: "{it.v(\"id\")}", class: "group flex items-center gap-3 px-2 py-1.5 -mx-2 rounded-xl hover:bg-soft",
                                             button { onclick: move |_| set_checks(flipped.clone()), class: "w-5 h-5 rounded-md grid place-items-center shrink-0", class: if on { "bg-ok text-white" } else { "ring-2 ring-ink-3/40" }, if on { Icon { n: "check", s: 12.0, w: 3.0 } } }
-                                            span { dir: "auto", class: "flex-1 text-sm", class: if on { "line-through text-ink-3" } else { "text-ink" }, {it.s("text").to_owned()} }
+                                            span { dir: fmt::direction(it.s("text")), class: "flex-1 text-sm", class: if on { "line-through text-ink-3" } else { "text-ink" }, {it.s("text").to_owned()} }
                                             button { onclick: move |_| set_checks(without.clone()), class: "opacity-0 group-hover:opacity-100 text-ink-3 hover:text-bad", Icon { n: "x", s: 15.0 } }
                                         }
                                     }

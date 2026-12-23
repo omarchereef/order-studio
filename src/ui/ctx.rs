@@ -65,9 +65,10 @@ fn rows(list: Vec<Row>) -> Rows {
     Rc::new(list.into_iter().map(Rc::new).collect())
 }
 
+// each has a name: without one, lists made by the same line of code would share one place
 macro_rules! lists {
     ($($(#[$doc:meta])* $name:ident, $memo:ident, $load:expr;)*) => {$(
-        static $memo: GlobalMemo<Rows> = Signal::global_memo(|| rows(read($load)));
+        static $memo: GlobalMemo<Rows> = GlobalMemo::with_name(|| rows(read($load)), stringify!($name));
         $(#[$doc])*
         pub fn $name() -> Rows { $memo.read().clone() }
     )*};

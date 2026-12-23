@@ -82,7 +82,7 @@ pub fn Palette(onclose: EventHandler<()>) -> Element {
                 div { class: "relative w-full max-w-2xl bg-card rounded-3xl shadow-pop ring-1 ring-line/60 overflow-hidden pop-in",
                     div { class: "flex items-center gap-3 px-5 h-16",
                         Icon { n: "search", s: 20.0, class: "text-brand-ink" }
-                        TextBox { value: q(), focus: true, onchange: move |v| { q.set(v); at.set(0); }, placeholder: t("searchEverything"), class: "flex-1 h-10 bg-transparent outline-none text-[17px] text-ink placeholder:text-ink-3" }
+                        TextBox { value: q(), focus: true, onchange: move |v| { q.set(v); at.set(0); }, placeholder: t("searchEverything"), class: "flex-1 h-10 bg-transparent text-[17px] text-ink" }
                         span { class: "text-[10px] font-bold text-ink-3 bg-raised rounded-md px-1.5 py-1", "ESC" }
                     }
                     div { class: "max-h-[52vh] overflow-y-auto px-2 pb-2 border-t border-line/60",

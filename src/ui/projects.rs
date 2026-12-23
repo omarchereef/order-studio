@@ -331,7 +331,7 @@ pub fn Projects() -> Element {
         }),
         tool("sort", t("sortOptions"), "arrow-down-up", rsx! {
             SortMenu { sort, dir, manual, options: vec![
-                ("alphabet", t("sortAlphabet"), "arrow-down-a-z"), ("date", t("sortCreated"), "calendar-clock"), ("deadline", t("sortDeadline"), "flag"),
+                ("alphabet", t("sortAlphabet"), "arrow-down-az"), ("date", t("sortCreated"), "calendar-clock"), ("deadline", t("sortDeadline"), "flag"),
                 ("tasks", t("sortTasks"), "list-checks"), ("progress", t("sortProgress"), "zap"), ("price", t("sortPrice"), "circle-dollar-sign"),
             ] }
         }),
@@ -799,7 +799,7 @@ fn FileView(f: R, onclose: EventHandler<()>) -> Element {
             div { class: "rounded-2xl overflow-hidden bg-soft",
                 match kind {
                     "image" => rsx! { Picture { url: f.s("file_path"), width: 1600, class: "w-full max-h-[65vh] object-contain" } },
-                    "text" => rsx! { textarea { value: form.text("text"), oninput: move |e| form.set("text", e.value()), class: "w-full h-[55vh] p-5 bg-transparent font-mono text-[13px] leading-relaxed text-ink outline-none" } },
+                    "text" => rsx! { TextBox { value: form.text("text"), onchange: move |v: String| form.set("text", v), height: WINDOW.read().1 * 0.55, dir: fmt::direction(&form.text("text")), class: "w-full p-5 font-mono text-[13px] leading-relaxed text-ink" } },
                     _ => rsx! { div { class: "py-16 flex flex-col items-center", Icon { n: file_icon(&name), s: 36.0, class: "text-ink-3" } p { class: "text-sm text-ink-2 mt-3", {t("noPreview")} } } },
                 }
             }

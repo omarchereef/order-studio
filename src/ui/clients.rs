@@ -191,7 +191,7 @@ pub fn Clients() -> Element {
         tool("search", t("search"), "search", rsx! { SearchInput { value: search(), onchange: move |v| search.set(v), placeholder: t("searchClients") } }),
         tool("status", t("statusFilter"), "list-checks", rsx! { FilterChips { all: t("allClients"), total: all.len(), value: st.clone(), onchange: move |v| set_filter(status, v), options: CLIENT_STATUSES.iter().map(|s| Opt { count: Some(all.iter().filter(|c| c.s("status") == *s).count()), dot: dot(tone_of(s)), ..opt(*s, t(s)) }).collect::<Vec<_>>() } }),
         tool("sort", t("sortOptions"), "arrow-down-up", rsx! {
-            SortMenu { sort, dir, manual, options: vec![("alphabet", t("sortAlphabet"), "arrow-down-a-z"), ("date", t("sortCreated"), "calendar-clock"), ("projects", t("sortProjects"), "briefcase"), ("value", t("sortValue"), "circle-dollar-sign")] }
+            SortMenu { sort, dir, manual, options: vec![("alphabet", t("sortAlphabet"), "arrow-down-az"), ("date", t("sortCreated"), "calendar-clock"), ("projects", t("sortProjects"), "briefcase"), ("value", t("sortValue"), "circle-dollar-sign")] }
         }),
         tool("view", t("viewMode"), "layout-grid", rsx! { Segmented { value: vw.clone(), onchange: move |v: String| view.set(v), options: vec![opt_icon("grid", "", "layout-grid"), opt_icon("circle", "", "circle-user-round"), opt_icon("list", "", "rows-3")] } }),
     ];
@@ -202,11 +202,11 @@ pub fn Clients() -> Element {
         (id, rsx! { ClientCard { c: c.clone(), view: vw.clone(), pick: sel.pick(id), onopen: move |e: MouseEvent| if real_click() && !sel.clicked(id, &e) { look.call(id) } } })
     }).collect();
     let grid = match vw.as_str() { "circle" => "grid grid-cols-4 lg:grid-cols-6 2xl:grid-cols-8 gap-x-4 gap-y-6", "list" => "flex flex-col gap-3", _ => "grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5" };
-    let title = if label("clients") == t("clients") { format!("{} {}", t("clientsTitle"), t("clientsAccent")) } else { label("clients") };
+    let (title, accent) = if label("clients") == t("clients") { (t("clientsTitle"), t("clientsAccent")) } else { (label("clients"), String::new()) };
     let menus = visible.clone();
     rsx! {
         Page {
-            PageHeader { eyebrow: t("directory"), title, subtitle: t("clientsSub"),
+            PageHeader { eyebrow: t("directory"), title, accent, subtitle: t("clientsSub"),
                 actions: rsx! {
                     div { class: "flex flex-col items-end gap-4",
                         div { class: "flex gap-3",
@@ -342,7 +342,7 @@ pub fn ClientPage(id: i64) -> Element {
         "price" => visible.sort_by(|a, b| b.n("price").total_cmp(&a.n("price"))),
         _ => visible.sort_by(|a, b| b.s("created_at").cmp(a.s("created_at"))),
     }
-    let sorts = [("alphabet", "arrow-down-a-z", t("sortAlphabet")), ("date", "calendar-clock", t("sortNewest")), ("deadline", "flag", t("sortDeadline")), ("price", "circle-dollar-sign", t("sortPriceHigh"))];
+    let sorts = [("alphabet", "arrow-down-az", t("sortAlphabet")), ("date", "calendar-clock", t("sortNewest")), ("deadline", "flag", t("sortDeadline")), ("price", "circle-dollar-sign", t("sortPriceHigh"))];
     let sorted_by = sorts.iter().find(|s| s.0 == by).map(|s| s.2.clone()).unwrap_or_default();
     let filters: Vec<Opt> = PROJECT_STATUSES.iter().map(|s| Opt { count: Some(projects.iter().filter(|p| p.s("status") == *s).count()), dot: dot(tone_of(s)), ..opt(*s, t(s)) }).filter(|o| o.count != Some(0)).collect();
     let (email, phone, folder) = (c.s("email").to_owned(), c.s("phone").to_owned(), c.s("folder_path").to_owned());
@@ -414,7 +414,7 @@ pub fn ClientPage(id: i64) -> Element {
             div { class: "flex flex-wrap items-center gap-3 mb-6",
                 SearchInput { value: search(), onchange: move |v| search.set(v), placeholder: t("searchProjects"), class: "flex-1 min-w-[220px]" }
                 FilterChips { all: t("all"), total: projects.len(), value: st, onchange: move |v| status.set(v), options: filters }
-                Popover { open: sort_open, width: 220.0, end: true, trigger: rsx! { button { class: "btn btn-soft h-10", Icon { n: "arrow-down-a-z" } "{sorted_by}" } },
+                Popover { open: sort_open, width: 220.0, end: true, trigger: rsx! { button { class: "btn btn-soft h-10", Icon { n: "arrow-down-az" } "{sorted_by}" } },
                     for (key, icon, label) in sorts { MenuItem { key: "{key}", icon, active: by == key, onclick: move |_| { sort.set(key); sort_open.set(false); }, "{label}" } }
                 }
                 Segmented { value: vw.clone(), onchange: move |v: String| view.set(v), options: vec![opt_icon("grid", "", "layout-grid"), opt_icon("list", "", "rows-3")] }

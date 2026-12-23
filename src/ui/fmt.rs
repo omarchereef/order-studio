@@ -40,6 +40,14 @@ pub fn money_short(v: f64) -> String {
     }
 }
 
+/// The direction of a text is the one of its first letter.
+pub fn direction(text: &str) -> &'static str {
+    match text.chars().find(|c| c.is_alphabetic()) {
+        Some('\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}') => "rtl",
+        _ => "ltr",
+    }
+}
+
 pub fn today() -> NaiveDate {
     Local::now().date_naive()
 }

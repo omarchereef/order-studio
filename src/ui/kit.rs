@@ -16,6 +16,7 @@ static ICONS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| include_str!("../
 #[component]
 pub fn Icon(#[props(into)] n: String, #[props(default = 16.0)] s: f64, #[props(default, into)] class: String, #[props(default = 2.0)] w: f64, #[props(default)] fill: bool) -> Element {
     let shapes = ICONS.get(n.as_str()).copied().unwrap_or_default();
+    debug_assert!(n.is_empty() || !shapes.is_empty(), "no icon called {n}");
     rsx! {
         svg {
             class, width: "{s}", height: "{s}", view_box: "0 0 24 24", fill: if fill { "currentColor" } else { "none" },
@@ -71,12 +72,12 @@ pub fn Page(#[props(default, into)] class: String, children: Element) -> Element
 }
 
 #[component]
-pub fn PageHeader(#[props(default, into)] eyebrow: String, #[props(into)] title: String, #[props(default, into)] subtitle: String, actions: Option<Element>) -> Element {
+pub fn PageHeader(#[props(default, into)] eyebrow: String, #[props(into)] title: String, #[props(default, into)] accent: String, #[props(default, into)] subtitle: String, actions: Option<Element>) -> Element {
     rsx! {
         div { class: "flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8",
             div { class: "min-w-0",
                 if !eyebrow.is_empty() { p { class: "eyebrow mb-3", "{eyebrow}" } }
-                h1 { class: "font-display text-[2.6rem] sm:text-5xl font-extrabold tracking-[-0.045em] leading-[1.02] text-ink text-balance", "{title}" }
+                h1 { class: "font-display text-[2.6rem] sm:text-5xl font-extrabold tracking-[-0.045em] leading-[1.02] text-ink text-balance", "{title}" if !accent.is_empty() { " " span { class: "text-brand/35 dark:text-brand-2/60", "{accent}" } } }
                 if !subtitle.is_empty() { p { class: "mt-3 text-[15px] text-ink-2 max-w-xl leading-relaxed", "{subtitle}" } }
             }
             if let Some(a) = actions { div { class: "flex flex-wrap items-center gap-3 shrink-0", {a} } }
@@ -574,26 +575,40 @@ pub fn parse_number(s: &str) -> Option<serde_json::Value> {
     s.strip_suffix('.').unwrap_or(&s).parse::<f64>().ok().map(|n| if s.ends_with('.') { s.into() } else { crate::value::number(n) })
 }
 
+/// A box to type in: one line, or many when it has a `height`. The words shown while it is empty are drawn by us
+/// (the engine does not know `placeholder`), so `class` is given to the frame around the input.
 #[component]
 pub fn TextBox(
     #[props(into)] value: String, onchange: EventHandler<String>, #[props(default, into)] placeholder: String, #[props(default, into)] class: String, #[props(default)] focus: bool,
-    #[props(default, into)] dir: String, #[props(default)] onenter: EventHandler<()>, #[props(default)] onblur: EventHandler<()>, #[props(default)] onkey: EventHandler<KeyboardEvent>,
+    #[props(default, into)] dir: String, height: Option<f64>, #[props(default)] onenter: EventHandler<()>, #[props(default)] onblur: EventHandler<()>, #[props(default)] onfocus: EventHandler<()>,
+    #[props(default)] onkey: EventHandler<KeyboardEvent>,
 ) -> Element {
+    let mut writing = use_signal(|| false);
+    let mut node = use_signal(|| None::<std::rc::Rc<MountedData>>);
+    let grab = move || if let Some(d) = node.peek().clone() { spawn(async move { let _ = d.set_focus(true).await; }); };
+    let empty = value.is_empty();
+    let mounted = move |e: Event<MountedData>| { node.set(Some(e.data())); if focus { grab() } };
+    let typed = move |e: FormEvent| onchange.call(e.value());
+    let key = move |e: KeyboardEvent| { onkey.call(e.clone()); if height.is_none() && e.key() == Key::Named(NamedKey::Enter) { onenter.call(()) } };
+    let mut focused = move |on: bool| { writing.set(on); if on { onfocus.call(()) } else { onblur.call(()) } };
+    let inner = "[grid-area:1/1] w-full min-w-0 h-full bg-transparent outline-none resize-none";
+    let dir = (!dir.is_empty()).then_some(dir);
+    let written = dir.clone();
     rsx! {
-        input {
-            r#type: "text", class, value, placeholder, dir: if !dir.is_empty() { dir },
-            onmounted: move |e| if focus { let d = e.data(); spawn(async move { let _ = d.set_focus(true).await; }); },
-            oninput: move |e| onchange.call(e.value()),
-            onkeydown: move |e| { onkey.call(e.clone()); if e.key() == Key::Named(NamedKey::Enter) { onenter.call(()) } },
-            onblur: move |_| onblur.call(()),
+        div { class: "grid grid-cols-[minmax(0,1fr)] cursor-text {class}", class: if height.is_none() { "items-center" }, class: if writing() { "writing" }, style: if let Some(h) = height { "height:{h}px" }, dir, onclick: move |_| if !writing() { grab() },
+            if empty && !placeholder.is_empty() { span { class: "[grid-area:1/1] text-ink-3 pointer-events-none", class: if height.is_none() { "truncate" }, "{placeholder}" } }
+            if height.is_some() {
+                textarea { class: inner, value, dir: written, onmounted: mounted, oninput: typed, onkeydown: key, onfocus: move |_| focused(true), onblur: move |_| focused(false) }
+            } else {
+                input { r#type: "text", class: inner, value, dir: written, onmounted: mounted, oninput: typed, onkeydown: key, onfocus: move |_| focused(true), onblur: move |_| focused(false) }
+            }
         }
     }
 }
 
 #[component]
 pub fn TextArea(form: Form, #[props(into)] name: String, #[props(default, into)] placeholder: String, #[props(default = 3)] rows: u32, #[props(default, into)] class: String) -> Element {
-    let value = form.text(&name);
-    rsx! { textarea { class: "field w-full {class}", style: "height:{rows * 23 + 26}px", value, placeholder, oninput: move |e| form.set(&name, e.value()) } }
+    rsx! { TextBox { value: form.text(&name), onchange: move |v| form.set(&name, v), placeholder, height: rows as f64 * 23.0 + 26.0, class: "field area {class}" } }
 }
 
 #[component]
@@ -669,7 +684,7 @@ pub fn Select(#[props(into)] value: String, choices: Vec<Choice>, onchange: Even
             if long {
                 div { class: "relative mb-1.5",
                     Icon { n: "search", s: 15.0, class: "absolute start-3 top-1/2 -translate-y-1/2 text-ink-3 z-10" }
-                    TextBox { value: q(), focus: true, onchange: move |v| q.set(v), placeholder: t("search"), class: "w-full h-9 ps-9 pe-3 rounded-xl bg-soft text-sm outline-none text-ink placeholder:text-ink-3" }
+                    TextBox { value: q(), focus: true, onchange: move |v| q.set(v), placeholder: t("search"), class: "w-full h-9 ps-9 pe-3 rounded-xl bg-soft text-sm outline-none text-ink" }
                 }
             }
             if groups.is_empty() { p { class: "text-sm text-ink-3 px-3 py-4 text-center", {t("noResults")} } }
