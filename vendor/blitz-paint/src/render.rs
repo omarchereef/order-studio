@@ -319,6 +319,14 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         tree: &anyrender_svg::usvg::Tree,
         transform: Affine,
     ) {
+        // Order Studio: no layer without blend modes, it makes no difference then (icons have none)
+        fn blends(group: &anyrender_svg::usvg::Group) -> bool {
+            group.blend_mode() != anyrender_svg::usvg::BlendMode::Normal
+                || group.children().iter().any(|n| matches!(n, anyrender_svg::usvg::Node::Group(g) if blends(g)))
+        }
+        if !blends(tree.root()) {
+            return anyrender_svg::render_svg_tree(scene, tree, transform);
+        }
         // Order Studio: the layer is only as large as the image, so that it moves with it and little is drawn
         let Some(bounds) = tree.root().abs_layer_bounding_box() else { return };
         let bounds = Rect::new(f64::from(bounds.left()), f64::from(bounds.top()), f64::from(bounds.right()), f64::from(bounds.bottom())).inflate(1.0, 1.0);

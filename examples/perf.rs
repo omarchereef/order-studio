@@ -66,6 +66,7 @@ impl App {
             self.checked += 1;
             if wrong > 0 {
                 self.wrong += 1;
+                if self.wrong == 1 && std::env::var("SMALLER").is_ok() { smaller(&mut self.doc, w, h, &whole, &self.pixels); }
                 if self.wrong < 6 { save_picture(&format!("/tmp/fl/wrong{}a.png", self.wrong), &self.pixels, w, h); save_picture(&format!("/tmp/fl/wrong{}b.png", self.wrong), &whole, w, h); }
             }
         }
@@ -184,4 +185,57 @@ fn main() {
             println!("    {page}: {:.0} MB{}", memory(), if app.checked > 0 { format!(", {} of {} frames are not like the whole", app.wrong, app.checked) } else { String::new() });
         }
     }
+}
+
+/// Find the few commands that are drawn in another way when they are drawn a bit higher.
+fn smaller(doc: &mut DioxusDocument, w: u32, h: u32, whole: &[u32], part: &[u32]) {
+    use anyrender::recording::RenderCommand as C;
+    use peniko::kurbo::Affine;
+    let Some(at) = whole.iter().zip(part).position(|(a, b)| (0..3).any(|k| ((a >> (k * 8)) as u8).abs_diff((b >> (k * 8)) as u8) > 40)) else { return };
+    let at = at + 6;
+    println!("at {} {}", at as u32 % w, at as u32 / w);
+    let mut scene = Scene::new();
+    blitz_paint::paint_scene(&mut scene, &mut doc.inner.borrow_mut(), scale(), w, h, 0, 0);
+    let mut r = VelloCpuImageRenderer::new(w, h);
+    let mut px = vec![0u8; (w * h * 4) as usize];
+    let mut bad = |cmds: &[C]| {
+        let mut s = Scene::new();
+        s.commands = cmds.to_vec();
+        let mut c = vec![];
+        for up in [0u32, 2] {
+            r.reset();
+            r.render(|p| s.clone().replay(p, Affine::translate((0.0, -f64::from(up)))), &mut px);
+            let i = (at - (up * w) as usize) * 4;
+            c.push([px[i], px[i + 1], px[i + 2]]);
+        }
+        (0..3).any(|k| c[0][k].abs_diff(c[1][k]) > 30)
+    };
+    let mut cmds = scene.commands.clone();
+    println!("whole scene: {} commands, bad {}", cmds.len(), bad(&cmds));
+    let mut size = cmds.len() / 2;
+    while size > 0 {
+        let mut i = 0;
+        while i < cmds.len() {
+            let mut less = cmds[..i].to_vec();
+            // layers stay whole
+            let cut = &cmds[i..(i + size).min(cmds.len())];
+            let mut depth = 0i32; let mut ok = true;
+            for c in cut { match c { C::PushLayer(_) | C::PushClipLayer(_) | C::PushMaskLayer(_) => depth += 1, C::PopLayer => { depth -= 1; if depth < 0 { ok = false } } _ => {} } }
+            if ok && depth == 0 { less.extend_from_slice(&cmds[(i + size).min(cmds.len())..]); if bad(&less) { cmds = less; continue; } }
+            i += size;
+        }
+        size /= 2;
+    }
+    // layers alone
+    let mut i = 0;
+    while i < cmds.len() {
+        if matches!(cmds[i], C::PushLayer(_) | C::PushClipLayer(_)) {
+            let mut d = 0; let mut j = i;
+            loop { match &cmds[j] { C::PushLayer(_) | C::PushClipLayer(_) | C::PushMaskLayer(_) => d += 1, C::PopLayer => d -= 1, _ => {} } if d == 0 { break } j += 1; }
+            let mut less = cmds.clone(); less.remove(j); less.remove(i);
+            if bad(&less) { cmds = less; continue; }
+        }
+        i += 1;
+    }
+    println!("{} are enough:\n{:#?}", cmds.len(), cmds);
 }

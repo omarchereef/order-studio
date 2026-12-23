@@ -194,18 +194,24 @@ fn find_scroll(old: &Frame, new: &Frame) -> Option<Scroll> {
     (new.info[*is].area == old.info[*was].area && area.size() > 10_000 && by.abs() < area.y1 - area.y0).then_some(Scroll { area, was: *was, by })
 }
 
+/// Without the hardly visible rotation at the end of an animation: the renderer loses a part of edges that are almost level.
+fn upright(t: Affine) -> Affine {
+    let [a, b, c, d, x, y] = t.as_coeffs();
+    if b.abs() < 5e-5 && c.abs() < 5e-5 { Affine::new([a, 0.0, 0.0, d, x, y]) } else { t }
+}
+
 /// Draw one command.
 fn replay(c: &RenderCommand, to: &mut impl PaintScene, by: Affine) {
     match c {
-        RenderCommand::PushLayer(c) => to.push_layer(c.fill, c.blend, c.alpha, by * c.transform, &c.clip, c.filter.clone(), c.backdrop_filter.clone()),
-        RenderCommand::PushClipLayer(c) => to.push_clip_layer(c.fill, by * c.transform, &c.clip),
-        RenderCommand::PushMaskLayer(c) => to.push_mask_layer(c.fill, c.mode, by * c.transform, &c.clip),
+        RenderCommand::PushLayer(c) => to.push_layer(c.fill, c.blend, c.alpha, by * upright(c.transform), &c.clip, c.filter.clone(), c.backdrop_filter.clone()),
+        RenderCommand::PushClipLayer(c) => to.push_clip_layer(c.fill, by * upright(c.transform), &c.clip),
+        RenderCommand::PushMaskLayer(c) => to.push_mask_layer(c.fill, c.mode, by * upright(c.transform), &c.clip),
         RenderCommand::PopLayer => to.pop_layer(),
-        RenderCommand::Stroke(c) => to.stroke(&c.style, by * c.transform, c.brush.as_ref(), c.brush_transform, &c.shape, c.anti_aliasing),
-        RenderCommand::Fill(c) => to.fill(c.fill, by * c.transform, c.brush.as_ref(), c.brush_transform, &c.shape, c.anti_aliasing),
+        RenderCommand::Stroke(c) => to.stroke(&c.style, by * upright(c.transform), c.brush.as_ref(), c.brush_transform, &c.shape, c.anti_aliasing),
+        RenderCommand::Fill(c) => to.fill(c.fill, by * upright(c.transform), c.brush.as_ref(), c.brush_transform, &c.shape, c.anti_aliasing),
         // (a bit further: a text that is right between two pixels must go to the same one in every part)
-        RenderCommand::GlyphRun(c) => to.draw_glyphs(&c.font_data, c.font_size, c.hint, &c.normalized_coords, c.embolden, &c.style, c.brush.as_ref(), c.brush_alpha, Affine::translate((0.0, 0.01)) * by * c.transform, c.glyph_transform, c.glyphs.iter().copied(), c.anti_aliasing),
-        RenderCommand::BoxShadow(c) => to.draw_box_shadow(by * c.transform, &c.box_shape, c.offset, c.spread, c.std_dev, c.color, c.kind),
+        RenderCommand::GlyphRun(c) => to.draw_glyphs(&c.font_data, c.font_size, c.hint, &c.normalized_coords, c.embolden, &c.style, c.brush.as_ref(), c.brush_alpha, Affine::translate((0.0, 0.01)) * by * upright(c.transform), c.glyph_transform, c.glyphs.iter().copied(), c.anti_aliasing),
+        RenderCommand::BoxShadow(c) => to.draw_box_shadow(by * upright(c.transform), &c.box_shape, c.offset, c.spread, c.std_dev, c.color, c.kind),
     }
 }
 
