@@ -636,9 +636,13 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
 
         let paints_own_box = !node.is_inline_with_only_block_children();
 
-        cx.draw_outline(scene);
-        if paints_own_box {
-            cx.draw_outset_box_shadow(scene);
+        // Order Studio: what an element throws outside of its box fades with it
+        let shadow_in_layer = has_opacity && effects.filter.0.is_empty() && effects.backdrop_filter.0.is_empty();
+        if !shadow_in_layer {
+            cx.draw_outline(scene);
+            if paints_own_box {
+                cx.draw_outset_box_shadow(scene);
+            }
         }
 
         // clip-path clip ayer
@@ -682,6 +686,11 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                 effect_layer_clip.y0 += filter_expansion_area.y0;
                 effect_layer_clip.x1 += filter_expansion_area.x1;
                 effect_layer_clip.y1 += filter_expansion_area.y1;
+                if shadow_in_layer {
+                    // Order Studio: opacity does not cut what is outside of the box (64: the reach of shadows)
+                    let reach = 64.0 * self.scale;
+                    effect_layer_clip = effect_layer_clip.union(*node.scrollable_overflow()).inflate(reach, reach);
+                }
 
                 // Opacity/Filter layer if box has opacity or a filter.
                 // Clipped to border-box as it needs to include the background and borders.
@@ -695,6 +704,12 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                     filter,
                     backdrop_filter,
                     |scene| {
+                        if shadow_in_layer {
+                            cx.draw_outline(scene);
+                            if paints_own_box {
+                                cx.draw_outset_box_shadow(scene);
+                            }
+                        }
                         if paints_own_box {
                             cx.draw_background(scene);
                             cx.draw_inset_box_shadow(scene);

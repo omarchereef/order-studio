@@ -48,10 +48,15 @@ fn main() {
     let mut doc = ui::document(session, pictures);
     doc.inner.borrow_mut().set_viewport(Viewport::new(w, h, 1.0, ColorScheme::Light));
     doc.initial_build();
+    // RENDER=1: draws too
+    let render = std::env::var("RENDER").is_ok();
+    let mut renderer = <anyrender_vello_cpu::VelloCpuImageRenderer as anyrender::ImageRenderer>::new(w, h);
+    let mut painter = softbuffer_window_renderer::damage::Painter::default();
+    let mut pixels = vec![0u32; (w * h) as usize];
     let start = Instant::now();
     let pages: Vec<String> = std::env::var("PAGES").unwrap_or("/,/projects,/clients,/tasks,/boards/1,/notes,/finance,/invoices,/map".into()).split(',').map(Into::into).collect();
-    for round in 0..8 {
-        if round == 3 { ON.store(true, Relaxed); }
+    for round in 0..std::env::var("ROUNDS").map_or(8, |r| r.parse().unwrap()) {
+        if round == usize::from(!render) * 3 { ON.store(true, Relaxed); }
         for page in &pages {
             doc.vdom.in_scope(ScopeId::ROOT, || ui::ctx::go(page));
             let t = Instant::now();
@@ -60,9 +65,10 @@ fn main() {
                 doc.inner.borrow_mut().resolve(start.elapsed().as_secs_f64());
                 let mut s = Scene::new();
                 blitz_paint::paint_scene(&mut s, &mut doc.inner.borrow_mut(), 1.0, w, h, 0, 0);
+                if render { painter.draw(&mut renderer, s, peniko::Color::WHITE, &mut pixels, w, h); }
                 std::thread::sleep(Duration::from_millis(20));
             }
-            if round == 0 { println!("  {page} {} MB in use", LIVE.load(Relaxed) >> 20); }
+            if round == 0 { println!("  {page} {} MB in use, {} taken", LIVE.load(Relaxed) >> 20, rss()); }
         }
         println!("round {round}: {:.1} MB in use, {} MB taken", LIVE.load(Relaxed) as f64 / 1048576.0, rss());
     }
