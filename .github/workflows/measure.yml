@@ -2,32 +2,25 @@ name: Compare with 2.3.1
 on:
   push:
     branches: [rust]
+    paths: [.github/measure.ps1, .github/workflows/measure.yml]
 jobs:
   measure:
     runs-on: windows-latest
+    timeout-minutes: 30
     defaults: { run: { shell: pwsh } }
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
-        with: { shared-key: measure }
-      - run: cargo build --locked --release
-      - name: Installer
+      - name: Installers
         run: |
-          $app = "dist/Order Studio"
-          New-Item -ItemType Directory -Force "$app/resources/mcp" | Out-Null
-          Copy-Item target/release/OrderStudio.exe, LICENSE $app
-          Copy-Item build/order-studio-mcp.cjs "$app/resources/mcp"
-          $nsis = "C:\Program Files (x86)\NSIS\makensis.exe"
-          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress }
-          & $nsis -V2 "-DVERSION=3.0.0" "-DSRC=$PWD\dist\Order Studio" "-DOUT=$PWD\dist\new.exe" build\installer.nsi
-          if ($LASTEXITCODE) { exit 1 }
+          while ((gh run view 51388232402 --json status -q .status) -ne 'completed') { Start-Sleep 15 }
+          gh run download 51388232402 -n OrderStudio-windows -D dist/a
+          Copy-Item dist/a/OrderStudio-Setup-x64.exe dist/new.exe
+          Expand-Archive dist/a/OrderStudio-Portable-x64.zip dist/portable
           gh release download v2.3.1 -p OrderStudio-Setup-2.3.1-x64.exe -O dist/old.exe
       - name: Measure
         run: ./.github/measure.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: measure, path: "out/*" }
-      - uses: actions/upload-artifact@v4
-        with: { name: installer, path: dist/new.exe }
