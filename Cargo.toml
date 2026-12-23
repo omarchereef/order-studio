@@ -1,6 +1,6 @@
 [package]
 name = "order-studio"
-version = "3.0.0"
+version = "3.0.1"
 description = "Local desktop manager for freelancers — clients, projects, tasks, boards, notes, finance & invoices."
 authors = ["Omar Chereef"]
 license = "MIT"

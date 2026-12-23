@@ -455,6 +455,8 @@ pub fn WorkMap() -> Element {
     let mut chosen = use_signal(Vec::<Rc<str>>::new);
     let mut panel = use_signal(|| None::<Rc<str>>);
     let mut hover = use_signal(|| None::<Hover>);
+    // what the pointer is on right now
+    let mut aim = use_signal(|| None::<Hover>);
     // what the pointer was on fades out while the next thing lights up
     let mut lit = use_signal(Vec::<(Hover, bool)>::new);
     let mut held = use_signal(|| None::<Move>);
@@ -489,6 +491,7 @@ pub fn WorkMap() -> Element {
     use_effect(move || {
         let n = base.read();
         hover.set(None);
+        aim.set(None);
         if panel.peek().as_ref().is_some_and(|k| !n.iter().any(|x| x.key == *k)) { panel.set(None) }
     });
     use_effect(move || {
@@ -545,6 +548,7 @@ pub fn WorkMap() -> Element {
             _ => return,
         };
         hover.set(None);
+        aim.set(None);
         gesture.set(Some(Gesture { doing, start: at, moved: false }));
     };
     let mut jump_to = jump;
@@ -634,18 +638,21 @@ pub fn WorkMap() -> Element {
         menu(&e, items);
     };
 
-    // going from one thing to the next, the map does not light up in between
+    // Going from one thing to the next, the map does not light up in between, and what the pointer only passes does not
+    // make it darker.
     let turn = use_hook(|| Rc::new(std::cell::Cell::new(0u32)));
     let mut point_at = move |h: Option<Hover>| {
+        if *aim.peek() == h { return; }
+        aim.set(h);
         turn.set(turn.get() + 1);
-        if *hover.peek() == h { return; }
-        if h.is_some() { return hover.set(h); }
+        if h.is_some() && hover.peek().is_some() { return hover.set(h); }
         let (turn, now) = (turn.clone(), turn.get());
         spawn(async move {
-            futures_timer::Delay::new(std::time::Duration::from_millis(120)).await;
-            if turn.get() == now { hover.set(None) }
+            futures_timer::Delay::new(std::time::Duration::from_millis(if h.is_some() { 80 } else { 120 })).await;
+            if turn.get() == now { hover.set(h) }
         });
     };
+    let mut leave = point_at.clone();
     let v = view();
     let is_empty = shown.read().is_empty();
     let middle = move || { let a = *area.peek(); (a.2 / 2.0, a.3 / 2.0) };
@@ -682,7 +689,7 @@ pub fn WorkMap() -> Element {
             }
             div { class: "relative flex-1 min-h-0 mx-10 mb-6 rounded-[28px] bg-soft/60 dark:bg-[#0d1218] ring-1 ring-line/50 overflow-hidden select-none", class: if hover.read().is_some() { "cursor-pointer" },
                 onmounted: move |e| { frame.set(Some(e.data())); measure() }, onresize: move |_| measure(),
-                onpointerenter: move |_| inside.set(true), onpointerleave: move |_| { inside.set(false); hover.set(None) },
+                onpointerenter: move |_| inside.set(true), onpointerleave: move |_| { inside.set(false); leave(None) },
                 onpointermove: move |e| if gesture.peek().is_some() { moving_here(e) } else { let h = under(local(e.client_coordinates())).map(|i| Hover::new(&nodes.peek(), i)); point_at(h) },
                 onpointerdown: down, onpointerup: up_here, oncontextmenu: menu_at,
                 onwheel: move |e| {
