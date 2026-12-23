@@ -20,7 +20,7 @@ const COLORS: [(&str, &str, &str); 6] = [
     ("mint", "bg-emerald-50 dark:bg-emerald-400/[.08]", "bg-emerald-300"),
     ("violet", "bg-purple-100/70 dark:bg-purple-400/[.10]", "bg-purple-300"),
 ];
-fn paper(color: &str) -> &'static str {
+pub fn paper(color: &str) -> &'static str {
     COLORS.iter().find(|c| c.0 == color).map_or("bg-card", |c| c.1)
 }
 pub const GRID: &str = "grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-5";

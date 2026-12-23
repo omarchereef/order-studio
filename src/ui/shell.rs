@@ -6,7 +6,7 @@ use super::ctx::*;
 use super::drag::{DragLayer, pointer_moved, pointer_released, scroll_to_top, set_scroller};
 use super::kit::*;
 use super::lists::{has, label, section_of, sections_of};
-use super::{boards, clients, dashboard, finance, fmt, invoices, modules, notes, palette, projects, settings, spaces, tasks, window};
+use super::{boards, clients, dashboard, finance, fmt, invoices, map, modules, notes, palette, projects, settings, spaces, tasks, window};
 use crate::value::Get;
 
 const SUPPORT_URL: &str = "https://ba9chich.com/en/omarcherifx33";
@@ -79,6 +79,7 @@ fn Screen() -> Element {
                     ("finance", _) => rsx! { finance::Finance {} },
                     ("invoices", "") => rsx! { invoices::Invoices {} },
                     ("invoices", _) => rsx! { invoices::InvoicePage { id } },
+                    ("map", _) => rsx! { map::WorkMap {} },
                     ("content", _) => rsx! { modules::Content {} },
                     ("orders", _) => rsx! { modules::Orders {} },
                     ("products", _) => rsx! { modules::Products {} },

@@ -78,6 +78,11 @@ pub fn pointer_moved(e: &PointerEvent) {
     let p = e.client_coordinates();
     let at = (p.x, p.y);
     let far = |s: (f64, f64)| (at.0 - s.0).hypot(at.1 - s.1) >= 6.0;
+    // moving away from something that stays in its place is not holding it
+    if GRABBED.with_borrow(|g| g.as_ref().is_some_and(|g| g.fixed && far(g.start))) {
+        PRESS.set(PRESS.get() + 1);
+        GRABBED.set(None);
+    }
     let started = GRABBED.with_borrow(|g| g.as_ref().filter(|g| !g.fixed && far(g.start)).map(|g| g.what));
     if let Some(what) = started {
         *POINTER.write() = at;

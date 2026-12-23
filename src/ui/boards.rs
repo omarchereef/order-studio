@@ -351,7 +351,7 @@ pub fn BoardPage(id: i64) -> Element {
                         {
                             let id = l.id();
                             rsx! {
-                                div { key: "{id}", class: "shrink-0 max-h-full", onpointerenter: move |_| if let Some(card) = moving("card") { change.call(std::rc::Rc::new(move |o| put_card(o, card, id, None))) },
+                                div { key: "{id}", class: "shrink-0 h-full", onpointerenter: move |_| if let Some(card) = moving("card") { change.call(std::rc::Rc::new(move |o| put_card(o, card, id, None))) },
                                     Movable { kind: "list", id, fixed: !q.is_empty(), class: "max-h-full flex", ondrop: drop_it, onover: move |other| change.call(std::rc::Rc::new(move |o| put_list(o, other, id))),
                                         Column { list: l, cards, onadded: move |id| opened.set(Some(id)) }
                                     }

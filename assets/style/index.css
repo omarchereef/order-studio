@@ -133,11 +133,10 @@
   .cv-auto { content-visibility: auto; contain-intrinsic-size: auto 320px; }
   .hero-gradient { background-image: radial-gradient(120% 140% at 100% 0%, rgb(var(--brand-2)) 0%, rgb(var(--brand)) 45%, #24168f 100%); }
   .dark .hero-gradient { background-image: radial-gradient(120% 140% at 100% 0%, #3b3f8f 0%, #262a63 50%, #161a3a 100%); }
+  /* names on the map stand out from the lines behind them */
+  .map-name { --edge: rgb(var(--canvas)); text-shadow: 0 1.5px 0 var(--edge), 0 -1.5px 0 var(--edge), 1.5px 0 0 var(--edge), -1.5px 0 0 var(--edge), 1px 1px 0 var(--edge), -1px 1px 0 var(--edge), 1px -1px 0 var(--edge), -1px -1px 0 var(--edge); }
   .sticky-note { box-shadow: 0 1px 1px rgb(0 0 0 / .04), 0 8px 18px -10px rgb(0 0 0 / .28); }
   .sticky-note:hover { box-shadow: 0 2px 2px rgb(0 0 0 / .05), 0 18px 30px -14px rgb(0 0 0 / .35); }
-  .map-grid { background-image: radial-gradient(rgb(var(--ink-3) / .22) 1px, transparent 1.2px); }
-  .map-node { transition: opacity .2s; }
-  .map-node:hover > circle:first-child { opacity: .3; }
   .pop-in { animation: pop-in .14s cubic-bezier(.22,1,.36,1) both; }
   @keyframes pop-in { from { opacity: 0; transform: scale(.97) translateY(-4px); } to { opacity: 1; transform: none; } }
   [data-marquee] { outline: 2px solid rgb(var(--brand)); outline-offset: 3px; border-radius: 1.4rem; }

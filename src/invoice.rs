@@ -313,7 +313,7 @@ mod tests {
         // start B, "A", sum (104 + 33) % 103 = 34, stop
         let (bars, width) = barcode("A");
         assert_eq!(width, 10 + 11 * 3 + 13 + 10);
-        assert_eq!(bars[..3], [(10, 2), (13, 1), (17, 1)]);
+        assert_eq!(bars[..3], [(10, 2), (13, 1), (16, 1)]);
         assert_eq!(bars.len(), 3 * 3 + 4);
     }
 }

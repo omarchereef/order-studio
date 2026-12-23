@@ -130,7 +130,7 @@ fn Grid(widgets: Vec<Widget>, saved: Kept, editing: Signal<bool>) -> Element {
                     button { class: "btn btn-primary btn-sm", onclick: move |_| editing.set(false), Icon { n: "check", s: 14.0 } {t("done")} }
                 }
             }
-            div { class: "relative", style: "height:{height}px", onresize: move |e| if let Ok(s) = e.get_border_box_size() && s.width != width() { width.set(s.width) },
+            div { class: "relative", style: "height:{height}px", onpointerup: move |_| drag.set(None), onresize: move |e| if let Ok(s) = e.get_border_box_size() && s.width != width() { width.set(s.width) },
                 if width() > 0.0 {
                     for (p, w) in shown {
                         {

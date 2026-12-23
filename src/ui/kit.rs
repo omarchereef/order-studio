@@ -13,10 +13,16 @@ use crate::value::{Get, Row};
 
 static ICONS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| include_str!("../../assets/icons.txt").lines().filter_map(|l| l.split_once('\t')).collect());
 
+/// The shapes of an icon, on a square of 24.
+pub fn icon_shapes(n: &str) -> &'static str {
+    let shapes = ICONS.get(n).copied().unwrap_or_default();
+    debug_assert!(n.is_empty() || !shapes.is_empty(), "no icon called {n}");
+    shapes
+}
+
 #[component]
 pub fn Icon(#[props(into)] n: String, #[props(default = 16.0)] s: f64, #[props(default, into)] class: String, #[props(default = 2.0)] w: f64, #[props(default)] fill: bool) -> Element {
-    let shapes = ICONS.get(n.as_str()).copied().unwrap_or_default();
-    debug_assert!(n.is_empty() || !shapes.is_empty(), "no icon called {n}");
+    let shapes = icon_shapes(&n);
     rsx! {
         svg {
             class, width: "{s}", height: "{s}", view_box: "0 0 24 24", fill: if fill { "currentColor" } else { "none" },
