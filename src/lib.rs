@@ -2,11 +2,13 @@
 //!
 //! * [`store`]: everything that can be done with the data, and its rules
 //! * [`mcp`]: the same data for Claude, over stdio (`OrderStudio mcp`)
+pub mod connect;
 pub mod db;
 pub mod fail;
 pub mod mcp;
 pub mod paths;
 pub mod session;
 pub mod store;
+pub mod ui;
 pub mod value;
 pub mod workspaces;

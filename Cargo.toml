@@ -23,6 +23,20 @@ getrandom = "0.3"
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 
+# The interface: Dioxus components drawn by Blitz (HTML and CSS in Rust, no webview), on the processor
+anyrender = "0.15"
+anyrender_vello_cpu = { version = "0.19", default-features = false, features = ["softbuffer_window_renderer", "multithreading"] }
+blitz-dom = { version = "=0.3.0-beta.6", default-features = false }
+blitz-html = "=0.3.0-beta.6"
+blitz-paint = { version = "=0.3.0-beta.6", default-features = false }
+blitz-shell = { version = "=0.3.0-beta.6", default-features = false }
+blitz-traits = "=0.3.0-beta.6"
+dioxus-native = { version = "=0.8.0-alpha.4", default-features = false, features = ["prelude", "html", "svg", "system-fonts", "text-transform-icu", "vello-cpu-softbuffer"] }
+futures-timer = "3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
+webbrowser = "1"
+
 [dev-dependencies]
 tempfile = "3"
 

@@ -13,7 +13,7 @@ fn main() -> ExitCode {
         [script, ..] if script.ends_with(".cjs") => mcp::serve(Paths::from_env()),
         ["seed-demo"] => seed(),
         ["import-ordio", folder] => import(folder),
-        _ => Ok(()),
+        _ => Session::open(Paths::from_env()).and_then(order_studio::ui::window::run),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
