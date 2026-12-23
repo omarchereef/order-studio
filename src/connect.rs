@@ -44,9 +44,8 @@ fn find_data(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) {
         let name = name.to_string_lossy();
         if name.eq_ignore_ascii_case("Claude-Data") {
             out.push(entry.path().join(FILE));
-        } else if depth == 0 && !name.to_lowercase().contains("claude") {
-            // only folders of Claude are worth a look inside
-        } else {
+        } else if depth > 0 || name.to_lowercase().contains("claude") {
+            // only the folders of Claude are worth a look inside
             find_data(&entry.path(), depth + 1, out);
         }
     }
