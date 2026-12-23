@@ -17,25 +17,17 @@ fn main() {
     for page in ["/", "/projects", "/clients", "/notes", "/map"] {
         doc.vdom.in_scope(ScopeId::ROOT, || ui::ctx::go(page));
         while start.elapsed().as_millis() % 1500 < 1400 { doc.poll(None); doc.inner.borrow_mut().resolve(start.elapsed().as_secs_f64()); std::thread::sleep(Duration::from_millis(5)); }
-        for glyphs in [false, true] {
-            let mut r = VelloCpuImageRenderer::new(w, h);
-            r.set_glyph_caching(glyphs);
-            let (mut rec, mut rep, mut tot) = (0.0, 0.0, 0.0);
-            let mut n = 0;
-            for i in 0..12 {
-                r.reset();
-                let t = Instant::now();
-                let mut scene = Scene::new();
-                blitz_paint::paint_scene(&mut scene, &mut doc.inner.borrow_mut(), 1.0, w, h, 0, 0);
-                let a = t.elapsed().as_secs_f64() * 1e3;
-                n = scene.commands.len();
-                let t = Instant::now();
-                let mut b = 0.0;
-                r.render(|s| { scene.replay(s, kurbo_id()); b = t.elapsed().as_secs_f64() * 1e3; }, &mut px);
-                let c = t.elapsed().as_secs_f64() * 1e3;
-                if i >= 2 { rec += a / 10.0; rep += b / 10.0; tot += c / 10.0; }
-            }
-            println!("{page} glyph cache {glyphs}: {n} commands, record {rec:.1}, encode {rep:.1}, encode + pixels {tot:.1}");
+        let mut r = VelloCpuImageRenderer::new(w, h);
+        for what in ["all", "no shadows", "no images", "no layers", "no texts", "no paths"] {
+            let mut scene = Scene::new();
+            blitz_paint::paint_scene(&mut scene, &mut doc.inner.borrow_mut(), 1.0, w, h, 0, 0);
+            use anyrender::recording::RenderCommand::*;
+            scene.commands.retain(|c| match (what, c) { ("no shadows", BoxShadow(_)) | ("no layers", PushLayer(_) | PushClipLayer(_) | PopLayer) | ("no texts", GlyphRun(_)) => false, ("no images", Fill(f)) => !matches!(f.brush, anyrender::Paint::Image(_)), ("no paths", Fill(f)) => matches!(f.brush, anyrender::Paint::Image(_)), ("no paths", Stroke(_)) => false, _ => true });
+            let n = scene.commands.len();
+            let mut best = f64::MAX;
+            let mut enc = 0.0;
+            for _ in 0..6 { let sc = scene.clone(); r.reset(); let t = Instant::now(); let mut e = 0.0; r.render(|s| { s.fill(peniko::Fill::NonZero, kurbo_id(), peniko::Color::WHITE, None, &peniko::kurbo::Rect::new(0.0, 0.0, 1920.0, 1040.0), anyrender::AntiAliasing::Enabled); sc.replay(s, kurbo_id()); e = t.elapsed().as_secs_f64() * 1e3 }, &mut px); let v = t.elapsed().as_secs_f64() * 1e3; if v < best { best = v; enc = e } }
+            println!("{page} {what}: {n} commands, encode {enc:.1}, total {best:.1}");
         }
     }
 }

@@ -6,7 +6,9 @@ use anyrender::{ImageRenderer, RenderContext, Scene, WindowHandle, WindowRendere
 
 pub mod damage;
 use softbuffer::{Context, Surface};
-use std::{num::NonZero, sync::Arc};
+use std::num::NonZero;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 /// Configuration options for the Softbuffer renderer.
 #[derive(Debug, Clone)]
@@ -58,31 +60,75 @@ pub enum RenderState {
     Suspended,
 }
 
-pub struct SoftbufferWindowRenderer<Renderer: ImageRenderer> {
+/// Order Studio: what draws. It is given back when nothing was drawn for a while, because it keeps a lot of memory.
+struct Tools<Renderer> {
+    renderer: Renderer,
+    painter: damage::Painter,
+    drawn: Instant,
+    watched: bool,
+}
+
+const REST: Duration = Duration::from_millis(1500);
+
+fn tools<R>(renderer: R) -> Arc<Mutex<Tools<R>>> {
+    Arc::new(Mutex::new(Tools { renderer, painter: Default::default(), drawn: Instant::now(), watched: false }))
+}
+
+fn lock<R>(tools: &Mutex<Tools<R>>) -> MutexGuard<'_, Tools<R>> {
+    tools.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Wait until nothing is drawn any more, and give the memory back.
+fn watch<R: ImageRenderer + Send + 'static>(tools: Arc<Mutex<Tools<R>>>) {
+    std::thread::spawn(move || {
+        let mut left = REST;
+        loop {
+            std::thread::sleep(left);
+            let mut t = lock(&tools);
+            left = REST.saturating_sub(t.drawn.elapsed());
+            if left.is_zero() {
+                t.renderer = R::new(1, 1);
+                t.painter.rest();
+                t.watched = false;
+                break;
+            }
+        }
+        #[cfg(windows)]
+        {
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn GetProcessHeap() -> *mut std::ffi::c_void;
+                fn HeapCompact(heap: *mut std::ffi::c_void, flags: u32) -> usize;
+            }
+            // SAFETY: the heap of the process always exists, and may be compacted at any time
+            unsafe { HeapCompact(GetProcessHeap(), 0) };
+        }
+    });
+}
+
+pub struct SoftbufferWindowRenderer<Renderer: ImageRenderer + Send + 'static> {
     // The fields MUST be in this order, so that the surface is dropped before the window
     // Window is cached even when suspended so that it can be reused when the app is resumed after being suspended
     render_state: RenderState,
     window_handle: Option<Arc<dyn WindowHandle>>,
-    renderer: Renderer,
-    painter: damage::Painter,
+    tools: Arc<Mutex<Tools<Renderer>>>,
     config: SoftbufferRendererOptions,
     width: u32,
     height: u32,
-    shown: Option<std::time::Instant>,
+    shown: Option<Instant>,
 }
 
-impl<Renderer: ImageRenderer> SoftbufferWindowRenderer<Renderer> {
+impl<Renderer: ImageRenderer + Send + 'static> SoftbufferWindowRenderer<Renderer> {
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         Self::with_renderer(Renderer::new(0, 0))
     }
 
-    pub fn with_renderer<R: ImageRenderer>(renderer: R) -> SoftbufferWindowRenderer<R> {
+    pub fn with_renderer<R: ImageRenderer + Send + 'static>(renderer: R) -> SoftbufferWindowRenderer<R> {
         SoftbufferWindowRenderer {
             render_state: RenderState::Suspended,
             window_handle: None,
-            renderer,
-            painter: Default::default(),
+            tools: tools(renderer),
             config: SoftbufferRendererOptions::default(),
             width: 0,
             height: 0,
@@ -94,8 +140,7 @@ impl<Renderer: ImageRenderer> SoftbufferWindowRenderer<Renderer> {
         Self {
             render_state: RenderState::Suspended,
             window_handle: None,
-            renderer: Renderer::new(0, 0),
-            painter: Default::default(),
+            tools: tools(Renderer::new(0, 0)),
             config: config.into(),
             width: 0,
             height: 0,
@@ -109,8 +154,7 @@ impl<Renderer: ImageRenderer> SoftbufferWindowRenderer<Renderer> {
         Ok(Self {
             render_state: RenderState::Suspended,
             window_handle: None,
-            renderer: Renderer::new(0, 0),
-            painter: Default::default(),
+            tools: tools(Renderer::new(0, 0)),
             config: config.try_into()?,
             width: 0,
             height: 0,
@@ -118,15 +162,14 @@ impl<Renderer: ImageRenderer> SoftbufferWindowRenderer<Renderer> {
         })
     }
 
-    pub fn with_options_and_renderer<R: ImageRenderer>(
+    pub fn with_options_and_renderer<R: ImageRenderer + Send + 'static>(
         renderer: R,
         config: impl TryInto<SoftbufferRendererOptions, Error = impl std::error::Error>,
     ) -> SoftbufferWindowRenderer<R> {
         SoftbufferWindowRenderer {
             render_state: RenderState::Suspended,
             window_handle: None,
-            renderer,
-            painter: Default::default(),
+            tools: tools(renderer),
             config: config
                 .try_into()
                 .expect("Invalid Softbuffer renderer configuration"),
@@ -137,19 +180,19 @@ impl<Renderer: ImageRenderer> SoftbufferWindowRenderer<Renderer> {
     }
 }
 
-impl<Renderer: ImageRenderer> RenderContext for SoftbufferWindowRenderer<Renderer> {
+impl<Renderer: ImageRenderer + Send + 'static> RenderContext for SoftbufferWindowRenderer<Renderer> {
     fn try_register_custom_resource(
         &mut self,
         resource: Box<dyn std::any::Any>,
     ) -> Result<anyrender::ResourceId, anyrender::RegisterResourceError> {
-        self.renderer.try_register_custom_resource(resource)
+        lock(&self.tools).renderer.try_register_custom_resource(resource)
     }
 
     fn unregister_resource(&mut self, resource_id: anyrender::ResourceId) {
-        self.renderer.unregister_resource(resource_id);
+        lock(&self.tools).renderer.unregister_resource(resource_id);
     }
 }
-impl<Renderer: ImageRenderer> WindowRenderer for SoftbufferWindowRenderer<Renderer> {
+impl<Renderer: ImageRenderer + Send + 'static> WindowRenderer for SoftbufferWindowRenderer<Renderer> {
     type ScenePainter<'a>
         = Scene
     where
@@ -197,7 +240,7 @@ impl<Renderer: ImageRenderer> WindowRenderer for SoftbufferWindowRenderer<Render
                     NonZero::new(physical_height.max(1)).unwrap(),
                 )
                 .unwrap();
-            self.painter.reset();
+            lock(&self.tools).painter.reset();
         };
     }
 
@@ -211,13 +254,25 @@ impl<Renderer: ImageRenderer> WindowRenderer for SoftbufferWindowRenderer<Render
         let Ok(mut surface_buffer) = state.surface.buffer_mut() else {
             return;
         };
+        let mut guard = lock(&self.tools);
+        let tools = &mut *guard;
         // the buffer does not hold the frame before: draw everything
         if surface_buffer.age() != 1 {
-            self.painter.reset();
+            tools.painter.reset();
         }
-        let changed = self.painter.draw(&mut self.renderer, scene, self.config.base_color, &mut surface_buffer, self.width.max(1), self.height.max(1));
+        let changed = tools.painter.draw(&mut tools.renderer, scene, self.config.base_color, &mut surface_buffer, self.width.max(1), self.height.max(1));
+        if !changed.is_empty() {
+            tools.drawn = Instant::now();
+            if !std::mem::replace(&mut tools.watched, true) {
+                watch(self.tools.clone());
+            }
+        }
+        drop(guard);
         let changed = rects(&changed);
-        if changed.is_empty() {
+        // the window may have been asked to show itself again: do it from time to time, even when nothing is new
+        if changed.is_empty() && self.shown.is_none_or(|t| t.elapsed() > Duration::from_millis(500)) {
+            let _ = surface_buffer.present();
+        } else if changed.is_empty() {
             drop(surface_buffer);
         } else {
             let _ = surface_buffer.present_with_damage(&changed);
@@ -232,7 +287,7 @@ fn rects(areas: &[damage::Area]) -> Vec<softbuffer::Rect> {
 }
 
 /// Wait until the screen shows the frame, so that animations go at the pace of the screen.
-fn pace(shown: &mut Option<std::time::Instant>) {
+fn pace(shown: &mut Option<Instant>) {
     #[cfg(windows)]
     {
         #[link(name = "dwmapi")]
@@ -241,12 +296,13 @@ fn pace(shown: &mut Option<std::time::Instant>) {
         }
         // SAFETY: takes nothing and only waits
         if unsafe { DwmFlush() } == 0 {
+            *shown = Some(Instant::now());
             return;
         }
     }
-    const FRAME: std::time::Duration = std::time::Duration::from_micros(8_000);
+    const FRAME: Duration = Duration::from_micros(8_000);
     if let Some(left) = shown.and_then(|t| FRAME.checked_sub(t.elapsed())) {
         std::thread::sleep(left);
     }
-    *shown = Some(std::time::Instant::now());
+    *shown = Some(Instant::now());
 }

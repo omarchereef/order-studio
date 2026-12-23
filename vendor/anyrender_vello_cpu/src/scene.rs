@@ -537,9 +537,19 @@ impl PaintScene for VelloCpuScenePainter {
             }
             return;
         }
+        // Order Studio: what an opaque box hides is not worked out (blurring is by far the slowest thing to draw)
+        let mut area = geometry.area.clone();
+        if kind == anyrender::BoxShadowKind::OutsetUnclipped {
+            let r = box_shape.radii;
+            let inset = 2.0 + 0.3 * [r.top_left, r.top_right, r.bottom_left, r.bottom_right].iter().map(|c| c.x.max(c.y)).fold(0.0, f64::max);
+            let hidden = box_shape.rect.inflate(-inset, -inset).intersect(area.bounding_box());
+            if hidden.width() > 8.0 && hidden.height() > 8.0 && box_shape.rect.width() > 2.0 * inset && box_shape.rect.height() > 2.0 * inset {
+                area.extend(hidden.to_path(0.1).reverse_subpaths());
+            }
+        }
         // TODO: draw shadows with matching individual radii instead of averaging them
         self.render_ctx.fill_blurred_rounded_rect_in(
-            &geometry.area,
+            &area,
             &geometry.shadow.rect,
             geometry.shadow.average_radius() as f32,
             geometry.std_dev as f32,

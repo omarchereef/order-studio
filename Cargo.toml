@@ -50,6 +50,7 @@ skrifa = "0.49"
 [patch.crates-io]
 blitz-dom = { path = "vendor/blitz-dom" }
 blitz-paint = { path = "vendor/blitz-paint" }
+vello_cpu = { path = "vendor/vello_cpu" }
 anyrender_vello_cpu = { path = "vendor/anyrender_vello_cpu" }
 softbuffer_window_renderer = { path = "vendor/softbuffer_window_renderer" }
 

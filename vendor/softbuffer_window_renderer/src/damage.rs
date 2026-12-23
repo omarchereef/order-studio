@@ -182,7 +182,6 @@ fn find_scroll(old: &Frame, new: &Frame) -> Option<Scroll> {
         if by.abs() > 0.5 && (by - by.round()).abs() < 1e-3 { votes.entry(by.round() as i32).or_insert((0, i, j)).0 += 1; }
     }
     let (by, (n, i, j)) = votes.into_iter().max_by_key(|v| v.1.0)?;
-    if std::env::var("DAMAGE").is_ok() { eprintln!("moved {by}: {n} texts, layers {:?} {:?}", old.info[i].layer, new.info[j].layer) }
     if n < 3 { return None; }
     // the innermost layer around the text that did not move itself
     let up = |f: &Frame, mut i: usize| { let mut v = vec![]; while let Some(l) = f.info[i].layer { if l as usize == i { break } v.push(l as usize); i = l as usize; } v };
@@ -192,7 +191,6 @@ fn find_scroll(old: &Frame, new: &Frame) -> Option<Scroll> {
     let r = reach(&new.scene.commands[*is]);
     let whole = Area { x0: r.x0.ceil() as i32, y0: r.y0.ceil() as i32, x1: r.x1.floor() as i32, y1: r.y1.floor() as i32 };
     let area = new.info[*is].area.and(whole);
-    if std::env::var("DAMAGE").is_ok() { eprintln!("in {was} {is} {area:?} {:?}", old.info[*was].area) }
     (new.info[*is].area == old.info[*was].area && area.size() > 10_000 && by.abs() < area.y1 - area.y0).then_some(Scroll { area, was: *was, by })
 }
 
@@ -288,7 +286,6 @@ fn compare(old: &Frame, new: &Frame, scroll: Option<Scroll>, damage: &mut Damage
         let fits = |i: usize, j: usize| i < a.len() && j < b.len() && eq(&pair, i, j) && (i + 1 >= a.len() || j + 1 >= b.len() || eq(&pair, i + 1, j + 1) || matches!(b[j], RenderCommand::GlyphRun(_) | RenderCommand::PopLayer));
         let next = (1..400usize).find_map(|d| (0..=d).find(|k| fits(i + k, j + d - k)).map(|k| (i + k, j + d - k)));
         let (i1, j1) = next.unwrap_or((a.len(), b.len()));
-        if std::env::var("DAMAGE").is_ok() { eprintln!("{i}..{i1} {j}..{j1} {:?}\n   {:?}", a.get(i), b.get(j)) }
         while i < i1 { damage.add(was(i)); i += 1; }
         while j < j1 { damage.add(new.info[j].area); j += 1; }
     }
@@ -306,6 +303,12 @@ impl Painter {
     /// Forget the last frame: the next one is drawn completely.
     pub fn reset(&mut self) {
         self.last = None;
+    }
+
+    /// Give back the memory that is only needed while drawing.
+    pub fn rest(&mut self) {
+        self.pixels = Vec::new();
+        self.size = (0, 0);
     }
 
     /// Draw the scene, and say which parts of the window are different now. `out` must still hold the last frame.
@@ -334,7 +337,6 @@ impl Painter {
                             // (a part of it only, when a layer cuts it)
                             Cover::Even(solid) if i < s.was && info.area.holds(a) => covered = solid && info.layer == old.info[s.was].layer,
                             _ => {
-                                if std::env::var("DAMAGE").is_ok() { eprintln!("stays {i} {hit:?} {c:?}") }
                                 damage.add(hit);
                                 damage.add(hit.moved(s.by).and(a));
                             }
@@ -343,7 +345,6 @@ impl Painter {
                 }
                 compare(old, &new, scroll, &mut damage);
                 let damage = damage.finish(window);
-                if std::env::var("DAMAGE").is_ok() { eprintln!("scroll {} parts {damage:?}", scroll.is_some()) }
                 let drawn: i64 = damage.iter().map(|a| a.size()).sum();
                 if let Some(s) = scroll && drawn < window.size() {
                     let (a, w) = (s.area, width as usize);
