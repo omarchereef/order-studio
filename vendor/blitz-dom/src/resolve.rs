@@ -113,7 +113,9 @@ impl BaseDocument {
         self.nodes.bump_geometry_generation();
 
         // Resolve transforms
-        let resolve_all = self.flags.contains(DocumentFlags::RESOLVE_ALL_TRANSFORMS);
+        // Order Studio: always all. A new size of the window (or of a box) moves boxes that have no damage of their own,
+        // and what was outside of the old sizes could not be clicked.
+        let resolve_all = true;
         self.flags.remove(DocumentFlags::RESOLVE_ALL_TRANSFORMS);
         self.resolve_transforms(root_node_id, resolve_all);
         timer.record_time("transform");
