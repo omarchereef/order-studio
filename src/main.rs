@@ -1,9 +1,11 @@
+// no console window behind the app (Claude talks to `mcp` through pipes, which need none)
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 use std::process::ExitCode;
 
 use order_studio::fail::Res;
 use order_studio::paths::Paths;
 use order_studio::session::Session;
-use order_studio::{mcp, store};
+use order_studio::{instance, mcp, store};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -13,7 +15,7 @@ fn main() -> ExitCode {
         [script, ..] if script.ends_with(".cjs") => mcp::serve(Paths::from_env()),
         ["seed-demo"] => seed(),
         ["import-ordio", folder] => import(folder),
-        _ => Session::open(Paths::from_env()).and_then(order_studio::ui::window::run),
+        _ => open(),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -22,6 +24,19 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Open the window, or show the one that is already open.
+fn open() -> Res<()> {
+    let paths = Paths::from_env();
+    let result = instance::first(&paths).and_then(|first| match first {
+        Some(asked) => order_studio::ui::window::run(Session::open(paths)?, asked),
+        None => Ok(()),
+    });
+    if let Err(e) = &result {
+        rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("Order Studio could not start").set_description(e.to_string()).show();
+    }
+    result
 }
 
 fn seed() -> Res<()> {

@@ -1,6 +1,7 @@
 //! The window of the app on the desktop.
 use std::sync::Arc;
 
+use futures_util::StreamExt;
 use blitz_shell::{BlitzShellProxy, WindowConfig, create_default_event_loop};
 use dioxus_native::prelude::*;
 use dioxus_native::winit::dpi::{LogicalSize, PhysicalPosition};
@@ -16,11 +17,14 @@ use crate::fail::Res;
 use crate::session::Session;
 use crate::value::num;
 
+thread_local!(static ASKED: std::cell::Cell<Option<crate::instance::Asked>> = const { std::cell::Cell::new(None) });
+
 fn state_file() -> std::path::PathBuf {
     crate::paths::Paths::app_dir().join("window.json")
 }
 
-pub fn run(session: Session) -> Res<()> {
+pub fn run(session: Session, asked: crate::instance::Asked) -> Res<()> {
+    ASKED.set(Some(asked));
     let state: Value = std::fs::read(state_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let size = |k: &str, default: f64, min: f64| Some(num(&state[k])).filter(|v| *v > 0.0).unwrap_or(default).max(min);
     let mut attributes = WindowAttributes::default()
@@ -71,6 +75,17 @@ pub fn minimize() {
 pub fn toggle_maximize() {
     if let Some(w) = window() { w.set_maximized(!w.is_maximized()) }
 }
+/// Bring the window in front of the others.
+pub fn show() {
+    if let Some(w) = window() {
+        w.set_minimized(false);
+        w.focus_window();
+    }
+}
+/// Make the button of the task bar blink, when the window is not in front.
+pub fn call_attention() {
+    if let Some(w) = window() { w.request_user_attention(Some(dioxus_native::winit::window::UserAttentionType::Informational)) }
+}
 /// Move the window with the pointer.
 pub fn drag() {
     if let Some(w) = window() { let _ = w.drag_window(); }
@@ -107,6 +122,11 @@ fn remember(w: &dyn Window) {
 #[component]
 pub fn WindowEvents() -> Element {
     let mut mods = use_signal(ModifiersState::empty);
+    // the app was started again: show this window
+    use_future(|| async {
+        let Some(mut asked) = ASKED.take() else { return };
+        while asked.next().await.is_some() { show(); }
+    });
     use_window_event(move |e, _| match e {
         WindowEvent::ModifiersChanged(m) => mods.set(m.state()),
         WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {

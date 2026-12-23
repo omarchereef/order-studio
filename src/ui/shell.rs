@@ -6,7 +6,7 @@ use super::ctx::*;
 use super::drag::{DragLayer, pointer_moved, pointer_released, scroll_to_top, set_scroller};
 use super::kit::*;
 use super::lists::{has, label, section_of, sections_of};
-use super::{boards, clients, dashboard, finance, fmt, invoices, map, modules, notes, palette, projects, settings, spaces, tasks, window};
+use super::{boards, clients, dashboard, finance, fmt, invoices, map, modules, notes, palette, projects, settings, spaces, tasks, updates, window};
 use crate::value::Get;
 
 const SUPPORT_URL: &str = "https://ba9chich.com/en/omarcherifx33";
@@ -18,6 +18,7 @@ static SETTINGS_OPEN: GlobalSignal<bool> = Signal::global(|| false);
 #[component]
 pub fn App() -> Element {
     use_future(watch_changes);
+    use_future(updates::watch);
     use_keys(|k| {
         let hit = k.ctrl && k.key == "k";
         if hit { let on = *PALETTE.peek(); *PALETTE.write() = !on; }
@@ -36,11 +37,13 @@ pub fn App() -> Element {
             Editors {}
             if PALETTE() { palette::Palette { onclose: move |()| *PALETTE.write() = false } }
             if SETTINGS_OPEN() { settings::Settings { onclose: move |()| *SETTINGS_OPEN.write() = false } }
+            updates::UpdateWindow {}
             Layers {}
             MenuHost {}
             DragLayer {}
             QuestionBox {}
             Toasts {}
+            updates::UpdateToast {}
             if desktop { window::WindowEvents {} window::ResizeEdges {} }
         }
     }
@@ -163,7 +166,7 @@ fn SideBar() -> Element {
         ("projects", "task", "list-plus", t("task")), ("finance", "payment", "hand-coins", t("payment")), ("", "note", "sticky-note", t("note")), ("boards", "board", "kanban", t("board")),
     ].into_iter().filter(|x| x.0.is_empty() || has(x.0)).map(|x| (x.1, x.2, x.3)).collect();
     rsx! {
-        aside { class: "flex flex-col shrink-0 h-full bg-side px-4 py-5 relative z-20 transition-[width] duration-300", style: if small { "width:92px" } else { "width:272px" },
+        aside { class: "flex flex-col shrink-0 h-full bg-side px-4 py-5 relative z-30 transition-[width] duration-300", style: if small { "width:92px" } else { "width:272px" },
             spaces::Switcher { small }
             nav { class: "mt-4 space-y-1 overflow-y-auto min-h-0 -mx-1 px-1 pb-2 no-scrollbar",
                 for s in sections_of(&ws).iter().filter_map(|k| section_of(k)) {
@@ -202,13 +205,14 @@ fn TopBar() -> Element {
     let name = SETTINGS.read().s("name").to_owned();
     let code = lang();
     rsx! {
-        header { class: "shrink-0 h-[76px] flex items-center gap-3 px-10 bg-canvas",
+        header { class: "relative z-30 shrink-0 h-[76px] flex items-center gap-3 px-10 bg-canvas",
             button { onclick: move |_| *PALETTE.write() = true, class: "group flex-1 max-w-xl h-12 flex items-center gap-3 px-4 rounded-2xl bg-soft dark:bg-card text-ink-3 hover:ring-2 hover:ring-brand/20 transition-all text-start",
                 Icon { n: "search", s: 18.0, class: "group-hover:text-brand-ink transition-colors" }
                 span { class: "flex-1 text-[14px] truncate", {t("searchWorkspace")} }
                 span { class: "text-[10px] font-bold bg-card dark:bg-raised rounded-md px-1.5 py-1", "Ctrl K" }
             }
             div { class: "flex items-center gap-1 ms-auto",
+                updates::UpdateBadge {}
                 Support {}
                 Notifications {}
                 button { class: "btn btn-ghost btn-icon h-10 w-10", title: t(if dark() { "lightMode" } else { "darkMode" }), onclick: move |_| set_dark(!dark()), Icon { n: if dark() { "sun" } else { "moon" }, s: 19.0 } }
@@ -283,8 +287,9 @@ fn Notifications() -> Element {
     let seen = use_kept("os-notif-seen", json!([]));
     let items = notices();
     let known = seen.get();
-    let unread = items.iter().filter(|n| !known.as_array().is_some_and(|a| a.iter().any(|v| v == &n.id))).count();
-    let ids: Vec<Value> = items.iter().map(|n| Value::from(n.id.clone())).collect();
+    let update = updates::available();
+    let ids: Vec<Value> = items.iter().map(|n| n.id.clone()).chain(update.iter().map(|u| format!("upd-{}", u.version))).map(Value::from).collect();
+    let unread = ids.iter().filter(|id| !known.as_array().is_some_and(|a| a.contains(id))).count();
     rsx! {
         Popover { open, width: 360.0, end: true,
             onopen: move |()| { let ids = ids.clone(); spawn(async move { sleep(1200).await; seen.set(ids); }); },
@@ -295,7 +300,13 @@ fn Notifications() -> Element {
                 }
             },
             div { class: "px-2.5 pt-1.5 pb-2 flex items-center justify-between", p { class: "font-display font-bold text-ink", {t("notifications")} } span { class: "text-[11px] text-ink-3", {t("next48h")} } }
-            if items.is_empty() { div { class: "py-8 text-center text-sm text-ink-3", {t("allClear")} } }
+            if let Some(u) = &update {
+                button { onclick: move |_| { open.set(false); updates::open(); }, class: "w-full flex items-start gap-3 p-2.5 rounded-xl bg-brand-soft/60 hover:bg-brand-soft text-start transition-colors mb-1",
+                    span { class: "w-9 h-9 rounded-xl grid place-items-center shrink-0 bg-brand text-brand-on", Icon { n: "download" } }
+                    span { class: "flex-1 min-w-0", span { class: "block text-sm font-semibold text-ink", {t("updateAvailable")} } span { class: "block text-[11px] text-ink-3", "Order Studio {u.version}" } }
+                }
+            }
+            if items.is_empty() && update.is_none() { div { class: "py-8 text-center text-sm text-ink-3", {t("allClear")} } }
             for n in items.into_iter().take(40) {
                 button { key: "{n.id}", onclick: move |_| { open.set(false); go(n.link.clone()); }, class: "w-full flex items-start gap-3 p-2.5 rounded-xl hover:bg-raised/70 text-start transition-colors",
                     span { class: "w-9 h-9 rounded-xl grid place-items-center shrink-0", class: if n.days < 0 { "bg-bad/10 text-bad" } else { "bg-warn/15 text-warn" }, Icon { n: if n.days < 0 { "alert-triangle" } else { "clock" } } }

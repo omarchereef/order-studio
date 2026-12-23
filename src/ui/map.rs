@@ -610,8 +610,8 @@ pub fn WorkMap() -> Element {
                     p { class: "text-sm text-ink-3", {t("workMapSub")} }
                 }
                 div { class: "relative",
-                    Icon { n: "search", s: 15.0, class: "absolute start-3 top-1/2 -translate-y-1/2 text-ink-3 z-10" }
                     TextBox { value: search(), onchange: move |v| search.set(v), placeholder: t("searchClients"), class: "h-10 w-48 ps-9 pe-8 rounded-xl bg-soft dark:bg-card text-sm text-ink" }
+                    Icon { n: "search", s: 15.0, class: "absolute start-3 top-1/2 -translate-y-1/2 text-ink-3" }
                     if !search.read().is_empty() { button { onclick: move |_| search.set(String::new()), class: "absolute end-2 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink", Icon { n: "x", s: 14.0 } } }
                 }
                 Segmented { value: filter.text(), onchange: move |v: String| filter.set(v), options: vec![opt("active", t("active")), opt("all", t("all")), opt("archived", t("Archived"))] }

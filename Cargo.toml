@@ -20,6 +20,12 @@ path = "src/main.rs"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 dirs = "6"
 getrandom = "0.3"
+futures-channel = "0.3"
+futures-util = { version = "0.3", default-features = false }
+native-tls = "0.2"
+rusty-leveldb = "4"
+sha2 = "0.11"
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 
@@ -40,6 +46,13 @@ krilla = { version = "0.8.2", default-features = false, features = ["raster-imag
 peniko = "0.6"
 skrifa = "0.49"
 
+# With one correction to the layout of text: see "Order Studio" in vendor/blitz-dom/src/layout/inline/layout.rs
+[patch.crates-io]
+blitz-dom = { path = "vendor/blitz-dom" }
+
+[build-dependencies]
+winresource = { version = "0.1", default-features = false }
+
 [dev-dependencies]
 tempfile = "3"
 
@@ -53,3 +66,6 @@ strip = true
 # The interface is drawn by the processor: keep the drawing crates fast in development builds too
 [profile.dev.package."*"]
 opt-level = 2
+
+[workspace]
+exclude = ["vendor"]

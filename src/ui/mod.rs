@@ -24,6 +24,7 @@ pub mod settings;
 pub mod shell;
 pub mod spaces;
 pub mod tasks;
+mod updates;
 pub mod window;
 
 use dioxus_native::{DioxusDocument, prelude::*};

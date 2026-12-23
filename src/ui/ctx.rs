@@ -30,7 +30,7 @@ static VERSION: GlobalSignal<u64> = Signal::global(|| 0);
 pub static REGISTRY: GlobalSignal<Value> = Signal::global(|| with_session(|s| s.registry.clone()));
 
 pub fn start(session: Session) {
-    PREFS.set(std::fs::read(session.paths.data.join("prefs.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
+    PREFS.set(crate::prefs::load(&session.paths));
     SESSION.set(Some(session));
 }
 

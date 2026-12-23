@@ -48,6 +48,7 @@ pub fn Settings(onclose: EventHandler<()>) -> Element {
                     Claude {}
                     div { class: "flex items-center justify-between gap-3",
                         p { class: "text-[11px] text-ink-3", {concat!("Order Studio ", env!("CARGO_PKG_VERSION"))} }
+                        button { class: "btn btn-soft btn-sm", onclick: move |_| { onclose.call(()); super::updates::open(); }, Icon { n: "download", s: 13.0 } {t("checkUpdates")} }
                     }
                 }
             }

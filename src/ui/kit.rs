@@ -622,8 +622,8 @@ pub fn SearchInput(#[props(into)] value: String, onchange: EventHandler<String>,
     let filled = !value.is_empty();
     rsx! {
         div { class: "relative group {class}",
-            Icon { n: "search", s: 17.0, class: "absolute start-3.5 top-1/2 -translate-y-1/2 text-ink-3 z-10" }
             TextBox { value, onchange, placeholder, focus, class: "field ps-10 pe-9 bg-card shadow-soft dark:bg-soft dark:shadow-none" }
+            Icon { n: "search", s: 17.0, class: "absolute start-3.5 top-1/2 -translate-y-1/2 text-ink-3" }
             if filled {
                 button { onclick: move |_| onchange.call(String::new()), class: "absolute end-2 top-1/2 -translate-y-1/2 w-7 h-7 grid place-items-center rounded-lg text-ink-3 hover:bg-raised hover:text-ink", Icon { n: "x", s: 14.0 } }
             }
@@ -689,8 +689,8 @@ pub fn Select(#[props(into)] value: String, choices: Vec<Choice>, onchange: Even
             },
             if long {
                 div { class: "relative mb-1.5",
-                    Icon { n: "search", s: 15.0, class: "absolute start-3 top-1/2 -translate-y-1/2 text-ink-3 z-10" }
                     TextBox { value: q(), focus: true, onchange: move |v| q.set(v), placeholder: t("search"), class: "w-full h-9 ps-9 pe-3 rounded-xl bg-soft text-sm outline-none text-ink" }
+                    Icon { n: "search", s: 15.0, class: "absolute start-3 top-1/2 -translate-y-1/2 text-ink-3" }
                 }
             }
             if groups.is_empty() { p { class: "text-sm text-ink-3 px-3 py-4 text-center", {t("noResults")} } }

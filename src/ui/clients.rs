@@ -508,7 +508,7 @@ pub fn ClientEditor(item: Option<R>) -> Element {
                 }
                 Part { title: t("socialLinks"),
                     div { class: "grid grid-cols-2 gap-3",
-                        for s in SOCIALS { div { key: "{s}", class: "relative", span { class: "absolute start-3 top-1/2 -translate-y-1/2 text-ink-3 z-10", Icon { n: social_icon(s) } } Input { form, name: s, class: "ps-10", placeholder: t(s) } } }
+                        for s in SOCIALS { div { key: "{s}", class: "relative", Input { form, name: s, class: "ps-10", placeholder: t(s) } span { class: "absolute start-3 top-1/2 -translate-y-1/2 text-ink-3", Icon { n: social_icon(s) } } } }
                     }
                 }
                 Part { title: t("notes"), TextArea { form, name: "notes", rows: 4, placeholder: t("notesPh") } }

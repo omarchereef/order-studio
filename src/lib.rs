@@ -5,12 +5,15 @@
 pub mod connect;
 pub mod db;
 pub mod fail;
+pub mod instance;
 pub mod invoice;
-pub mod pdf;
 pub mod mcp;
 pub mod paths;
+pub mod pdf;
+pub mod prefs;
 pub mod session;
 pub mod store;
 pub mod ui;
+pub mod update;
 pub mod value;
 pub mod workspaces;

@@ -3,6 +3,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use dioxus_native::prelude::dioxus_html::HasFileData;
 use dioxus_native::prelude::*;
 use dioxus_native::prelude::dioxus_html::geometry::PixelsVector2D;
 use dioxus_native::prelude::dioxus_html::input_data::MouseButton;
@@ -276,24 +277,17 @@ pub fn FloatingBar(children: Element) -> Element {
 
 /* ── Files dropped from the computer ────────────────── */
 
-type Drop = (u64, Node, EventHandler<Vec<std::path::PathBuf>>);
-thread_local!(static DROPS: RefCell<Vec<Drop>> = const { RefCell::new(vec![]) });
-
 /// An area where files of the computer can be dropped.
 #[component]
 pub fn FileDrop(ondrop: EventHandler<Vec<std::path::PathBuf>>, children: Element) -> Element {
-    let id = use_hook(super::ctx::next_id);
-    use_drop(move || DROPS.with_borrow_mut(|d| d.retain(|x| x.0 != id)));
-    rsx! { div { onmounted: move |e| DROPS.with_borrow_mut(|d| d.push((id, e.data(), ondrop))), {children} } }
-}
-/// Files were dropped at this point of the window: the area under it gets them.
-pub fn files_dropped(at: (f64, f64), files: Vec<std::path::PathBuf>) {
-    let areas: Vec<_> = DROPS.with_borrow(|d| d.iter().rev().map(|x| (x.1.clone(), x.2)).collect());
-    spawn(async move {
-        for (node, then) in areas {
-            if let Ok(r) = node.get_client_rect().await && (r.min_x()..=r.max_x()).contains(&at.0) && (r.min_y()..=r.max_y()).contains(&at.1) {
-                return then.call(files);
-            }
+    rsx! {
+        div {
+            ondragover: |e| if !e.files().is_empty() { e.prevent_default() },
+            ondrop: move |e| {
+                let files: Vec<_> = e.files().iter().map(|f| f.path()).collect();
+                if !files.is_empty() { e.prevent_default(); ondrop.call(files); }
+            },
+            {children}
         }
-    });
+    }
 }
