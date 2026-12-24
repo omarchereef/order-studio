@@ -363,6 +363,8 @@ pub fn ask(title: impl Into<String>, message: impl Into<String>, yes: impl Into<
 /// `kind`: project, client, task, payment, note, noteView, board, content, product, order, expense
 #[derive(Clone, PartialEq)]
 pub struct Editor {
+    /// Another number is another window, that starts afresh
+    pub id: u64,
     pub kind: &'static str,
     /// The row to edit; a new one when there is none
     pub item: Option<R>,
@@ -370,18 +372,35 @@ pub struct Editor {
     pub preset: Row,
 }
 pub static EDITOR: GlobalSignal<Option<Editor>> = Signal::global(|| None);
+/// The editor is closed, and still fading out.
+pub static EDITOR_LEAVES: GlobalSignal<bool> = Signal::global(|| false);
+/// How long a window takes to fade out, in milliseconds
+pub const LEAVE: u64 = 150;
+
+fn open_editor(kind: &'static str, item: Option<R>, preset: Row) {
+    *EDITOR_LEAVES.write() = false;
+    *EDITOR.write() = Some(Editor { id: next_id(), kind, item, preset });
+}
 
 pub fn create(kind: &'static str) {
     create_with(kind, Row::new());
 }
 pub fn create_with(kind: &'static str, preset: Row) {
-    *EDITOR.write() = Some(Editor { kind, item: None, preset });
+    open_editor(kind, None, preset);
 }
 pub fn edit(kind: &'static str, item: &R) {
-    *EDITOR.write() = Some(Editor { kind, item: Some(item.clone()), preset: Row::new() });
+    open_editor(kind, Some(item.clone()), Row::new());
 }
 pub fn close_editor() {
-    *EDITOR.write() = None;
+    let Some(id) = EDITOR.peek().as_ref().map(|e| e.id) else { return };
+    if std::mem::replace(&mut *EDITOR_LEAVES.write(), true) { return; }
+    dioxus_native::prelude::dioxus_vdom::spawn_forever(async move {
+        sleep(LEAVE).await;
+        if *EDITOR_LEAVES.peek() && EDITOR.peek().as_ref().is_some_and(|e| e.id == id) {
+            *EDITOR.write() = None;
+            *EDITOR_LEAVES.write() = false;
+        }
+    });
 }
 
 /* ── The computer ───────────────────────────────────── */

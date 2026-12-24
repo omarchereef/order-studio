@@ -3,6 +3,7 @@
 //! `SIZE=1920x1040 cargo run --release --example perf`, with the data folder in `ORDER_STUDIO_DATA`.
 //! `PAGE=/map` looks at one screen, `SCALE=1.25` at a scaled one. `CHECK=1` compares every frame, of which only parts are
 //! drawn, with the same frame drawn completely. `FLICKER=1` looks for pictures that come and go.
+//! `FILM=dir` keeps pictures of how a screen comes in.
 use std::time::{Duration, Instant};
 
 use anyrender::{ImageRenderer, Scene};
@@ -175,7 +176,12 @@ fn main() {
         let only = std::env::var("PAGE").unwrap_or_default();
         for page in ["/", "/projects", "/clients", "/tasks", "/boards/1", "/notes", "/finance", "/invoices", "/map"].into_iter().filter(|p| only.is_empty() || *p == only) {
             app.doc.vdom.in_scope(ScopeId::ROOT, || ui::ctx::go(page));
-            if round == 0 { app.measure(&format!("{page} open"), 1, |_, _| {}); }
+            if round == 0 {
+                app.measure(&format!("{page} open"), 1, |_, _| {});
+                // the cards that come in, the numbers that count, the bars that grow
+                let film = std::env::var("FILM").ok();
+                app.measure(&format!("{page} comes in"), 50, |a, i| if let Some(dir) = film.as_ref().filter(|_| i % 6 == 0) { save_picture(&format!("{dir}/{}{i:02}.png", page.replace('/', "_")), &a.pixels, w, h) });
+            }
             app.settle();
             if round == 0 {
                 app.measure(&format!("{page} still"), 10, |_, _| {});

@@ -269,7 +269,7 @@ pub fn FloatingBar(children: Element) -> Element {
     rsx! {
         Layer {
             div { class: "fixed bottom-6 inset-x-0 z-[55] flex justify-center pointer-events-none",
-                div { class: "rise pointer-events-auto glass shadow-pop ring-1 ring-line/60 rounded-2xl ps-4 pe-2 py-2 flex items-center gap-2 max-w-[94vw]", {children} }
+                div { class: "bar-in pointer-events-auto glass shadow-pop ring-1 ring-line/60 rounded-2xl ps-4 pe-2 py-2 flex items-center gap-2 max-w-[94vw]", {children} }
             }
         }
     }

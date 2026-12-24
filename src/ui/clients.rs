@@ -210,7 +210,7 @@ pub fn Clients() -> Element {
                 actions: rsx! {
                     div { class: "flex flex-col items-end gap-4",
                         div { class: "flex gap-3",
-                            div { class: "surface px-5 py-3.5 min-w-[150px]", p { class: "kicker", {t("totalPartners")} } p { class: "font-display text-[1.7rem] font-extrabold text-ink leading-tight", "{all.len()}" } }
+                            div { class: "surface px-5 py-3.5 min-w-[150px]", p { class: "kicker", {t("totalPartners")} } p { class: "font-display text-[1.7rem] font-extrabold text-ink leading-tight", Count { text: all.len().to_string() } } }
                             div { class: "surface px-5 py-3.5 min-w-[150px]", p { class: "kicker !text-brand-ink", {t("activeValue")} } p { class: "font-display text-[1.7rem] font-extrabold text-ink leading-tight", {fmt::money_short(worth)} } }
                         }
                         div { class: "flex gap-3",
@@ -300,7 +300,7 @@ pub fn ClientDrawer(id: i64, onclose: EventHandler<()>) -> Element {
                     div { class: "space-y-2",
                         if list.is_empty() { p { class: "text-sm text-ink-3 p-4 rounded-2xl bg-soft text-center", {t("noProjectsYet")} } }
                         for p in list {
-                            button { key: "{p.id()}", onclick: { let id = p.id(); move |_| go(format!("/projects/{id}")) }, class: "w-full flex items-center gap-3 p-3 rounded-2xl bg-card hover:shadow-soft hover:-translate-y-px transition-all text-start group",
+                            button { key: "{p.id()}", onclick: { let id = p.id(); move |_| go(format!("/projects/{id}")) }, class: "item-in w-full flex items-center gap-3 p-3 rounded-2xl bg-card hover:shadow-soft hover:-translate-y-px transition-all text-start group",
                                 span { class: "w-2 h-2 rounded-full shrink-0 {dot(tone_of(p.s(\"status\")))}" }
                                 span { class: "flex-1 min-w-0", span { class: "block text-sm font-semibold text-ink truncate group-hover:text-brand-ink", {p.s("title").to_owned()} } span { class: "block text-[11px] text-ink-3", {t(p.s("status"))} " · " Due { date: p.s("deadline"), done: p.s("status") == "Completed" } } }
                                 span { class: "text-sm font-bold text-ink", {fmt::money(p.n("price"))} }
@@ -423,7 +423,7 @@ pub fn ClientPage(id: i64) -> Element {
                 Empty { icon: "briefcase", title: t(if projects.is_empty() { "noProjectsYet" } else { "noMatches" }), action: rsx! { button { class: "btn btn-primary", onclick: new_project, Icon { n: "plus" } {t("newProject")} } } }
             } else {
                 div { class: if vw == "list" { "flex flex-col gap-2.5" } else { "grid grid-cols-2 xl:grid-cols-3 gap-5" },
-                    for p in visible { ProjectCard { key: "{p.id()}", view: vw.clone(), p: p.clone(), onopen: move |_| shown.set(Some(p.id())) } }
+                    for p in visible { div { key: "{p.id()}", class: "item-in", ProjectCard { view: vw.clone(), p: p.clone(), onopen: move |_| shown.set(Some(p.id())) } } }
                 }
             }
         }

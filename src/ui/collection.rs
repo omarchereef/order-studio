@@ -423,10 +423,13 @@ pub fn Toolbar(scope: &'static str, layout: Kept, config: Kept, tools: Vec<Tool>
 pub fn FilterChips(all: String, total: Option<usize>, value: String, options: Vec<Opt>, onchange: EventHandler<String>) -> Element {
     let mut options = options;
     options.insert(0, Opt { count: total, ..opt("", all) });
+    let mut slider = use_slider(&value);
     rsx! {
-        div { class: "flex items-center gap-1.5 p-1 rounded-2xl bg-raised/50 overflow-x-auto no-scrollbar max-w-full",
+        div { class: "relative flex items-center gap-1.5 p-1 rounded-2xl bg-raised/50 overflow-x-auto no-scrollbar max-w-full", onmounted: move |e| slider.frame.set(Some(e.data())),
+            Light { slider, class: "rounded-full" }
             for o in options {
-                button { key: "{o.value}", class: "chip", class: if o.value == value { "text-brand-ink !bg-card shadow-soft" } else { "bg-transparent" },
+                button { key: "{o.value}", class: "chip relative", class: if o.value != value { "bg-transparent" } else if (slider.at)().is_some() { "text-brand-ink bg-transparent" } else { "text-brand-ink !bg-card shadow-soft" },
+                    onmounted: { let v = o.value.clone(); move |e| { slider.buttons.write().insert(v.clone(), e.data()); } }, onresize: move |_| slider.measure.call(()),
                     onclick: { let (v, on) = (o.value.clone(), o.value == value); move |_| onchange.call(if on { String::new() } else { v.clone() }) },
                     if !o.dot.is_empty() { span { class: "w-1.5 h-1.5 rounded-full {o.dot}" } }
                     span { "{o.label}" }

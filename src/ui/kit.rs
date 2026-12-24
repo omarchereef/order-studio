@@ -74,7 +74,7 @@ pub fn pill(tone: &str) -> &'static str {
 
 #[component]
 pub fn Page(#[props(default, into)] class: String, children: Element) -> Element {
-    rsx! { div { class: "rise max-w-[1400px] mx-auto px-5 sm:px-8 lg:px-10 pt-6 pb-24 {class}", {children} } }
+    rsx! { div { class: "page-in max-w-[1400px] mx-auto px-5 sm:px-8 lg:px-10 pt-6 pb-24 {class}", {children} } }
 }
 
 #[component]
@@ -230,6 +230,114 @@ pub fn ClientAvatar(row: R, #[props(default = 40.0)] size: f64, #[props(default 
     rsx! { Avatar { src: photo, name, size, rounded, ring, class, icon: if icon.is_empty() { "user" } else { icon } } }
 }
 
+/* ── Things that move ───────────────────────────────── */
+
+/// Goes from 0 to 1 in `ms`, fast at first, when the component appears and each time `of` changes.
+/// It moves 30 times a second: enough for the eye, and half the work of the screen's 60.
+pub fn use_run<T: PartialEq + Clone + 'static>(of: &T, ms: u64) -> f64 {
+    let mut at = use_signal(|| 0.0);
+    let mut seen = use_hook(|| CopyValue::new(None::<T>));
+    let mut task = use_hook(|| CopyValue::new(None::<dioxus_native::prelude::dioxus_vdom::Task>));
+    let now = at();
+    if seen.peek().as_ref() == Some(of) { return now; }
+    seen.set(Some(of.clone()));
+    let run = spawn(async move {
+        at.set(0.0);
+        // the first picture of a screen takes longer than the others: wait for it
+        sleep(100).await;
+        // a slow picture does not make it jump
+        let (mut last, mut t) = (std::time::Instant::now(), 0.0);
+        loop {
+            t = (t + last.elapsed().as_secs_f64().min(0.05) * 1000.0 / ms as f64).min(1.0);
+            last = std::time::Instant::now();
+            at.set(1.0 - (1.0 - t).powi(3));
+            if t >= 1.0 { break; }
+            sleep(33).await;
+        }
+    });
+    if let Some(old) = task.replace(Some(run)) { old.cancel(); }
+    0.0
+}
+
+/// Where the number in a text is, and the number: "$1,250.50" → (1..9, 1250.5)
+fn number_in(text: &str) -> Option<(std::ops::Range<usize>, f64)> {
+    let digit = |c: char| c.is_ascii_digit();
+    let (from, to) = (text.find(digit)?, text.rfind(digit)? + 1);
+    let from = if text[..from].ends_with('-') { from - 1 } else { from };
+    Some((from..to, text[from..to].replace(',', "").parse().ok()?))
+}
+
+/// A text with a number that counts up to its value, and from the old value to a new one.
+#[component]
+pub fn Count(#[props(into)] text: String) -> Element {
+    let mut from = use_hook(|| CopyValue::new(0.0));
+    let mut shown = use_hook(|| CopyValue::new((String::new(), 0.0)));
+    let k = use_run(&text, 700);
+    let Some((place, to)) = number_in(&text) else { return rsx! { "{text}" } };
+    if shown.peek().0 != text { let at = shown.peek().1; from.set(at); }
+    let now = *from.peek() + (to - *from.peek()) * k;
+    shown.set((text.clone(), now));
+    if k >= 1.0 { return rsx! { "{text}" }; }
+    rsx! { "{text[..place.start].to_owned()}{fmt::grouped(now.round(), 0)}{text[place.end..].to_owned()}" }
+}
+
+/// Keeps something on screen for a moment after it is closed, so that it can fade out: (is there, is leaving)
+pub fn use_leave(open: bool, ms: u64) -> (bool, bool) {
+    let mut gone = use_signal(|| true);
+    use_effect(use_reactive!(|open| {
+        if open { gone.set(false); } else if !*gone.peek() { spawn(async move { sleep(ms).await; gone.set(true); }); }
+    }));
+    (open || !gone(), !open)
+}
+
+/// Marks the windows opened by `edit` and `create`, which `close_editor` closes.
+#[derive(Clone, Copy)]
+pub struct InEditor;
+
+/// For a window that is there until `onclose`: whether it is leaving, and what starts that.
+fn use_closing(onclose: EventHandler<()>) -> (bool, Callback<()>) {
+    let editor = use_hook(|| try_consume_context::<InEditor>().is_some());
+    let mut leaving = use_signal(|| false);
+    let close = use_callback(move |()| {
+        if editor { return onclose.call(()); }
+        if leaving.replace(true) { return; }
+        spawn(async move { sleep(LEAVE).await; onclose.call(()); });
+    });
+    (leaving() || (editor && EDITOR_LEAVES()), close)
+}
+
+/// The light behind the chosen one of a row of buttons, that slides from one to the next.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Slider {
+    pub frame: Signal<Option<std::rc::Rc<MountedData>>>,
+    pub buttons: Signal<HashMap<String, std::rc::Rc<MountedData>>>,
+    /// left, top, width, height in the frame, once it is known
+    pub at: Signal<Option<(f64, f64, f64, f64)>>,
+    pub measure: Callback<()>,
+}
+pub fn use_slider(value: &str) -> Slider {
+    let frame = use_signal(|| None::<std::rc::Rc<MountedData>>);
+    let buttons = use_signal(HashMap::<String, std::rc::Rc<MountedData>>::new);
+    let mut at = use_signal(|| None);
+    let value = value.to_owned();
+    let measure = use_callback({ let value = value.clone(); move |()| {
+        let (Some(f), Some(b)) = (frame.peek().clone(), buttons.peek().get(&value).cloned()) else { return at.set(None) };
+        spawn(async move {
+            let (Ok(f), Ok(b), scrolled) = (f.get_client_rect().await, b.get_client_rect().await, f.get_scroll_offset().await.map_or(0.0, |s| s.x)) else { return };
+            if b.size.width < 1.0 { return; }
+            let place = Some((b.origin.x - f.origin.x + scrolled, b.origin.y - f.origin.y, b.size.width, b.size.height));
+            if *at.peek() != place { at.set(place); }
+        });
+    } });
+    use_effect(use_reactive!(|value| { let _ = value; measure.call(()); }));
+    Slider { frame, buttons, at, measure }
+}
+#[component]
+pub fn Light(slider: Slider, class: &'static str) -> Element {
+    let Some((x, y, w, h)) = (slider.at)() else { return VNode::empty() };
+    rsx! { div { class: "absolute left-0 top-0 bg-card shadow-soft pointer-events-none transition-[transform,width] duration-300 ease-[cubic-bezier(.22,1,.36,1)] {class}", style: "transform:translate({x}px,{y}px);width:{w}px;height:{h}px" } }
+}
+
 /* ── Progress ───────────────────────────────────────── */
 
 #[component]
@@ -237,7 +345,7 @@ pub fn Progress(value: f64, #[props(default, into)] class: String, #[props(defau
     let bar = if bar.is_empty() { "bg-gradient-to-r from-brand-2 to-brand".to_owned() } else { bar };
     rsx! {
         div { class: "w-full rounded-full bg-raised overflow-hidden {height} {class}",
-            div { class: "h-full rounded-full transition-[width] duration-500 {bar}", style: "width:{value.clamp(0.0, 100.0)}%" }
+            div { class: "fill-in h-full rounded-full transition-[width] duration-500 {bar}", style: "width:{value.clamp(0.0, 100.0)}%" }
         }
     }
 }
@@ -261,13 +369,16 @@ pub fn opt_icon(value: impl Into<String>, label: impl Into<String>, icon: &'stat
 
 #[component]
 pub fn Segmented(options: Vec<Opt>, #[props(into)] value: String, onchange: EventHandler<String>, #[props(default)] sm: bool, #[props(default, into)] class: String, #[props(default)] grow: bool) -> Element {
+    let mut slider = use_slider(&value);
     rsx! {
-        div { class: "relative inline-flex p-1 rounded-2xl bg-raised/60 gap-0.5 {class}",
+        div { class: "relative inline-flex p-1 rounded-2xl bg-raised/60 gap-0.5 {class}", onmounted: move |e| slider.frame.set(Some(e.data())),
+            Light { slider, class: "rounded-xl" }
             for o in options {
                 button { key: "{o.value}", r#type: "button", title: "{o.label}",
                     class: "relative inline-flex items-center justify-center gap-1.5 font-semibold rounded-xl transition-colors duration-200 whitespace-nowrap",
                     class: if sm { "h-8 px-2.5 text-xs" } else { "h-9 px-3.5 text-[13px]" },
-                    class: if o.value == value { "text-brand-ink bg-card shadow-soft" } else { "text-ink-2 hover:text-ink" },
+                    class: if o.value != value { "text-ink-2 hover:text-ink" } else if (slider.at)().is_some() { "text-brand-ink" } else { "text-brand-ink bg-card shadow-soft" },
+                    onmounted: { let v = o.value.clone(); move |e| { slider.buttons.write().insert(v.clone(), e.data()); } }, onresize: move |_| slider.measure.call(()),
                     class: if grow { "flex-1" },
                     onclick: { let v = o.value.clone(); move |_| onchange.call(v.clone()) },
                     if !o.dot.is_empty() { span { class: "w-1.5 h-1.5 rounded-full {o.dot}" } }
@@ -341,12 +452,13 @@ pub fn Modal(
         "xl" => "max-w-6xl",
         _ => "max-w-2xl",
     };
+    let (leaving, close) = use_closing(onclose);
     rsx! {
-        OnEscape { then: onclose }
+        if !leaving { OnEscape { then: move |()| close.call(()) } }
         Layer {
-            div { class: "fixed inset-0 z-[70] flex items-center justify-center p-6",
-                div { class: "fade-in absolute inset-0 bg-[#0b0a1f]/55", onclick: move |_| onclose.call(()) }
-                div { role: "dialog", class: "rise relative w-full bg-card shadow-pop rounded-3xl flex flex-col max-h-[92vh] ring-1 ring-line/50 {width} {class}",
+            div { class: "fixed inset-0 z-[70] flex items-center justify-center p-6", class: if leaving { "pointer-events-none" },
+                div { class: if leaving { "fade-out" } else { "fade-in" }, class: "absolute inset-0 bg-[#0b0a1f]/55", onclick: move |_| close.call(()) }
+                div { role: "dialog", class: if leaving { "sink" } else { "rise" }, class: "relative w-full bg-card shadow-pop rounded-3xl flex flex-col max-h-[92vh] ring-1 ring-line/50 {width} {class}",
                     if !title.is_empty() {
                         div { class: "flex items-start gap-4 px-8 pt-6 pb-4",
                             if !icon.is_empty() { div { class: "w-11 h-11 rounded-2xl bg-brand-soft text-brand-ink grid place-items-center shrink-0", Icon { n: icon, s: 20.0 } } }
@@ -354,7 +466,7 @@ pub fn Modal(
                                 h2 { class: "font-display text-xl font-extrabold tracking-tight text-ink", "{title}" }
                                 if !subtitle.is_empty() { p { class: "text-sm text-ink-2 mt-0.5", "{subtitle}" } }
                             }
-                            button { class: "btn btn-ghost btn-icon -me-2", onclick: move |_| onclose.call(()), Icon { n: "x", s: 18.0 } }
+                            button { class: "btn btn-ghost btn-icon -me-2", onclick: move |_| close.call(()), Icon { n: "x", s: 18.0 } }
                         }
                     }
                     div { class: "flex-1 min-h-0 overflow-y-auto px-8 pb-6", {children} }
@@ -368,12 +480,13 @@ pub fn Modal(
 /// A sheet on the side of the window.
 #[component]
 pub fn Drawer(onclose: EventHandler<()>, #[props(default = "max-w-xl".to_owned(), into)] width: String, children: Element) -> Element {
+    let (leaving, close) = use_closing(onclose);
     rsx! {
-        OnEscape { then: onclose }
+        if !leaving { OnEscape { then: move |()| close.call(()) } }
         Layer {
-            div { class: "fixed inset-0 z-[60]",
-                div { class: "fade-in absolute inset-0 bg-[#0b0a1f]/45", onclick: move |_| onclose.call(()) }
-                aside { class: "drawer-in absolute top-0 bottom-0 end-0 w-full bg-canvas shadow-pop flex flex-col {width}", {children} }
+            div { class: "fixed inset-0 z-[60]", class: if leaving { "pointer-events-none" },
+                div { class: if leaving { "fade-out" } else { "fade-in" }, class: "absolute inset-0 bg-[#0b0a1f]/45", onclick: move |_| close.call(()) }
+                aside { class: if leaving { "drawer-out" } else { "drawer-in" }, class: "absolute top-0 bottom-0 end-0 w-full bg-canvas shadow-pop flex flex-col {width}", {children} }
             }
         }
     }
@@ -404,6 +517,7 @@ pub fn Popover(
     let mut height = use_signal(|| 0.0);
     let width = if width > 0.0 { width } else { anchor().2 };
     let (left, top) = place(anchor(), (width, height()), end);
+    let (there, leaving) = use_leave(open(), 110);
     rsx! {
         span { class: "inline-flex {wrap}", onmounted: move |e| node.set(Some(e.data())),
             onclick: move |e| {
@@ -420,11 +534,11 @@ pub fn Popover(
             },
             {trigger}
         }
-        if open() {
-            OnEscape { then: move |()| open.set(false) }
+        if there {
+            if !leaving { OnEscape { then: move |()| open.set(false) } }
             Layer {
-                div { class: "fixed inset-0 z-[79]", onclick: move |_| open.set(false), oncontextmenu: move |_| open.set(false) }
-                div { class: "pop-in fixed z-[80] glass rounded-2xl shadow-pop ring-1 ring-line/60 p-1.5 max-h-[70vh] overflow-y-auto {class}",
+                if !leaving { div { class: "fixed inset-0 z-[79]", onclick: move |_| open.set(false), oncontextmenu: move |_| open.set(false) } }
+                div { class: if leaving { "pop-out pointer-events-none" } else { "pop-in" }, class: "fixed z-[80] glass rounded-2xl shadow-pop ring-1 ring-line/60 p-1.5 max-h-[70vh] overflow-y-auto {class}",
                     style: "left:{left}px;top:{top}px;width:{width}px",
                     onresize: move |e| if let Ok(s) = e.get_border_box_size() { height.set(s.height) },
                     {children}
@@ -595,7 +709,7 @@ pub fn TextBox(
     let empty = value.is_empty();
     let mounted = move |e: Event<MountedData>| { node.set(Some(e.data())); if focus { grab() } };
     let typed = move |e: FormEvent| onchange.call(e.value());
-    let key = move |e: KeyboardEvent| { onkey.call(e.clone()); if height.is_none() && e.key() == Key::Named(NamedKey::Enter) { onenter.call(()) } };
+    let key = move |e: KeyboardEvent| { onkey.call(e.clone()); if height.is_none() && e.key() == Key::Named(NamedKey::Enter) && !*EDITOR_LEAVES.peek() { onenter.call(()) } };
     let mut focused = move |on: bool| { writing.set(on); if on { onfocus.call(()) } else { onblur.call(()) } };
     let inner = "[grid-area:1/1] w-full min-w-0 h-full bg-transparent outline-none resize-none";
     let dir = (!dir.is_empty()).then_some(dir);
@@ -760,10 +874,10 @@ pub fn DateInput(form: Form, #[props(into)] name: String) -> Element {
 pub fn TaskCheck(checked: bool, onchange: EventHandler<()>, #[props(default)] disabled: bool, #[props(default = 22.0)] size: f64) -> Element {
     rsx! {
         button { r#type: "button", disabled, onclick: move |e| { e.stop_propagation(); if !disabled { onchange.call(()) } }, style: "width:{size}px;height:{size}px",
-            class: "shrink-0 rounded-full grid place-items-center transition-all duration-300",
+            class: "shrink-0 rounded-full grid place-items-center transition-all duration-300 active:scale-[.85]",
             class: if checked { "bg-ok text-white" } else { "ring-2 ring-inset ring-ink-3/40 hover:ring-brand hover:bg-brand-soft" },
             class: if disabled { "opacity-40 cursor-not-allowed" },
-            if checked { Icon { n: "check", s: size * 0.6, w: 3.5 } }
+            if checked { span { class: "spring-in", Icon { n: "check", s: size * 0.6, w: 3.5 } } }
         }
     }
 }
@@ -772,7 +886,7 @@ pub fn TaskCheck(checked: bool, onchange: EventHandler<()>, #[props(default)] di
 #[component]
 pub fn SelectTick(on: bool) -> Element {
     rsx! {
-        div { class: "w-6 h-6 rounded-full grid place-items-center shadow-soft", class: if on { "bg-brand text-brand-on" } else { "bg-card/90 ring-2 ring-ink-3/40" },
+        div { class: "spring-in w-6 h-6 rounded-full grid place-items-center shadow-soft", class: if on { "bg-brand text-brand-on" } else { "bg-card/90 ring-2 ring-ink-3/40" },
             if on { Icon { n: "check", s: 14.0, w: 3.0 } }
         }
     }
@@ -781,7 +895,7 @@ pub fn SelectTick(on: bool) -> Element {
 #[component]
 pub fn Empty(#[props(default, into)] icon: String, #[props(into)] title: String, #[props(default, into)] text: String, action: Option<Element>, #[props(default, into)] class: String) -> Element {
     rsx! {
-        div { class: "fade-in flex flex-col items-center justify-center text-center py-16 px-6 rounded-3xl bg-soft/60 {class}",
+        div { class: "rise flex flex-col items-center justify-center text-center py-16 px-6 rounded-3xl bg-soft/60 {class}",
             if !icon.is_empty() { div { class: "mb-5 w-16 h-16 rounded-2xl bg-card shadow-soft grid place-items-center text-brand-ink", Icon { n: icon, s: 26.0 } } }
             h3 { class: "font-display text-lg font-bold text-ink", "{title}" }
             if !text.is_empty() { p { class: "text-sm text-ink-2 mt-1.5 max-w-sm", "{text}" } }
@@ -793,16 +907,16 @@ pub fn Empty(#[props(default, into)] icon: String, #[props(into)] title: String,
 #[component]
 pub fn Stat(#[props(into)] icon: String, #[props(into)] label: String, #[props(into)] value: String, #[props(default, into)] sub: String, #[props(default = "brand".to_owned(), into)] tone: String, #[props(default)] hero: bool, onclick: Option<EventHandler<()>>) -> Element {
     rsx! {
-        div { class: "relative overflow-hidden rounded-3xl p-6 flex flex-col justify-between min-h-[168px] group",
+        div { class: "item-in relative overflow-hidden rounded-3xl p-6 flex flex-col justify-between min-h-[168px] group",
             class: if hero { "hero-gradient text-white shadow-glow" } else { "surface" },
             class: if onclick.is_some() { "cursor-pointer surface-hover" },
             onclick: move |_| if let Some(f) = onclick { f.call(()) },
             div { class: "relative flex items-start justify-between gap-3",
-                div { class: "w-11 h-11 rounded-2xl grid place-items-center", class: if hero { "bg-white/15" } else { "{pill(&tone)}" }, Icon { n: icon, s: 20.0 } }
+                div { class: "w-11 h-11 rounded-2xl grid place-items-center transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3", class: if hero { "bg-white/15" } else { "{pill(&tone)}" }, Icon { n: icon, s: 20.0 } }
                 p { class: "kicker text-end", class: if hero { "!text-white/70" }, "{label}" }
             }
             div { class: "relative mt-5",
-                p { class: "font-display text-[2.1rem] font-extrabold tracking-tight leading-none", class: if hero { "text-white" } else { "text-ink" }, "{value}" }
+                p { class: "font-display text-[2.1rem] font-extrabold tracking-tight leading-none", class: if hero { "text-white" } else { "text-ink" }, Count { text: value } }
                 if !sub.is_empty() { p { class: "text-[13px] font-medium mt-2", class: if hero { "text-white/75" } else { "text-ink-2" }, "{sub}" } }
             }
         }
@@ -837,5 +951,18 @@ pub fn SocialLinks(client: R, #[props(default, into)] class: String) -> Element 
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::number_in;
+    #[test]
+    fn numbers_are_found_in_texts() {
+        assert_eq!(number_in("$1,250.50"), Some((1..9, 1250.5)));
+        assert_eq!(number_in("$-300"), Some((1..5, -300.0)));
+        assert_eq!(number_in("65%"), Some((0..2, 65.0)));
+        assert_eq!(number_in("12,000 DT"), Some((0..6, 12000.0)));
+        assert_eq!(number_in("—"), None);
     }
 }

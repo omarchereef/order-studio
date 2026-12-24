@@ -308,7 +308,7 @@ fn ProjectLine(p: R, focus: Signal<Focus>, onopen: EventHandler<i64>) -> Element
     let (month, day) = fmt::month_day(p.s("deadline"));
     let m = p.clone();
     rsx! {
-        div { onclick: move |_| onopen.call(id), class: "group flex items-center gap-5 p-4 pe-5 rounded-3xl bg-card cursor-pointer transition-all duration-300 hover:shadow-lift hover:-translate-y-0.5 dark:hover:ring-1 dark:hover:ring-brand/30", class: if on { "ring-2 ring-brand" },
+        div { onclick: move |_| onopen.call(id), class: "item-in group flex items-center gap-5 p-4 pe-5 rounded-3xl bg-card cursor-pointer transition-all duration-300 hover:shadow-lift hover:-translate-y-0.5 dark:hover:ring-1 dark:hover:ring-brand/30", class: if on { "ring-2 ring-brand" },
             oncontextmenu: move |e| { let (ed, d) = (m.clone(), m.clone()); menu(&e, vec![
                 Item::Header(m.s("title").into()), item("external-link", t("viewDetails"), move || go(format!("/projects/{id}"))), item("list-todo", t("showTasks"), move || flip(focus, Focus::Project(id))),
                 item("pencil", t("editProject"), move || edit("project", &ed)), item("plus", t("newTask"), move || create_with("task", row! { "project_id": id })), Item::Sep, item_danger("trash-2", t("delete"), move || delete_project(&d)),

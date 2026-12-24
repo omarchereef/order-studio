@@ -279,14 +279,14 @@ pub fn TaskPage(id: i64) -> Element {
             if locked { div { class: "mb-6 flex items-center gap-2 p-3.5 rounded-2xl bg-warn/10 text-warn text-sm font-medium", Icon { n: "lock" } {t("lockedTask")} } }
             div { class: "grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-6 items-start",
                 div { class: "space-y-6",
-                    div { class: "surface p-7", p { class: "kicker mb-3", {t("description")} } if x.b("description") { p { class: "text-[15px] leading-relaxed text-ink-2 whitespace-pre-wrap", {x.s("description").to_owned()} } } else { p { class: "text-sm text-ink-3 italic", {t("noDescription")} } } }
+                    div { class: "item-in surface p-7", p { class: "kicker mb-3", {t("description")} } if x.b("description") { p { class: "text-[15px] leading-relaxed text-ink-2 whitespace-pre-wrap", {x.s("description").to_owned()} } } else { p { class: "text-sm text-ink-3 italic", {t("noDescription")} } } }
                     div { class: "grid grid-cols-3 gap-4",
-                        for (icon, name, value) in facts { div { key: "{icon}", class: "surface p-5", div { class: "w-10 h-10 rounded-xl bg-brand-soft text-brand-ink grid place-items-center mb-3", Icon { n: icon, s: 17.0 } } p { class: "kicker", "{name}" } div { class: "font-display font-bold text-ink mt-1", {value} } } }
+                        for (icon, name, value) in facts { div { key: "{icon}", class: "item-in surface p-5", div { class: "w-10 h-10 rounded-xl bg-brand-soft text-brand-ink grid place-items-center mb-3", Icon { n: icon, s: 17.0 } } p { class: "kicker", "{name}" } div { class: "font-display font-bold text-ink mt-1", {value} } } }
                     }
                     div { class: "text-xs text-ink-3 flex gap-4 px-1", span { {tr!("createdOn", d = fmt::date(x.s("created_at")))} } span { {tr!("updatedOn", d = fmt::date(x.s("updated_at")))} } }
                 }
                 if let Some(p) = project {
-                    div { class: "surface overflow-hidden",
+                    div { class: "item-in surface overflow-hidden",
                         div { class: "relative h-32 overflow-hidden cursor-pointer group", onclick: { let id = p.id(); move |_| go(format!("/projects/{id}")) },
                             if p.b("image_url") { Picture { url: p.s("image_url"), width: 640, class: "w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" } } else { div { class: "w-full h-full hero-gradient" } }
                             div { class: "absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" }

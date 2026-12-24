@@ -34,6 +34,23 @@ fn series(received: &[(NaiveDate, f64)], period: &str) -> Vec<(String, f64)> {
     }).collect()
 }
 
+/// The parts of a sum as a ring with small gaps, that closes when it appears. A part: (the name of its colour, its value)
+#[component]
+fn Ring(parts: Vec<(&'static str, f64)>) -> Element {
+    let shown = use_run(&(), 700);
+    let whole: f64 = parts.iter().map(|x| x.1).sum();
+    let mut from = 0.0;
+    let mut ring = parts.iter().map(|(color, v)| {
+        let to = from + v / whole * 100.0 * shown;
+        let end = if parts.len() > 1 { (to - 1.4).max(from) } else { to };
+        let s = format!("rgb(var(--{color})) {from}% {end}%, rgb(var(--card)) {end}% {to}%, ");
+        from = to;
+        s
+    }).collect::<String>();
+    ring.push_str(&format!("rgb(var(--card)) {from}% 100%"));
+    rsx! { div { class: "w-[104px] h-[104px] shrink-0 rounded-full grid place-items-center", style: "background-image:conic-gradient({ring})", div { class: "w-[72px] h-[72px] rounded-full bg-card" } } }
+}
+
 /// The distance between the lines of a chart: 4 steps that reach the highest value.
 fn step(max: f64) -> f64 {
     if max <= 0.0 { return 1.0; }
@@ -60,7 +77,7 @@ fn Chart(data: Vec<(String, f64)>, days: bool) -> Element {
             div { class: "absolute flex", style: "left:60px;right:4px;top:8px;height:240px",
                 for (i, (_, v)) in data.iter().enumerate() {
                     div { key: "{i}", class: "flex-1 h-full flex flex-col justify-end items-center rounded-xl", style: "padding:0 {100 / (n * 6)}%", class: if on() == Some(i) { "bg-brand-soft/70" }, onpointerenter: move |_| on.set(Some(i)), onpointerleave: move |_| on.set(None),
-                        div { class: "w-full max-w-[44px]", class: if days { "rounded-t-md" } else { "rounded-t-[10px] rounded-b" }, class: "bg-gradient-to-b from-brand-2 to-brand",
+                        div { class: "grow-in w-full max-w-[44px]", class: if days { "rounded-t-md" } else { "rounded-t-[10px] rounded-b" }, class: "bg-gradient-to-b from-brand-2 to-brand",
                             style: format!("height:{}px;opacity:{}", v / (gap * 4.0) * 240.0, if i == last { 1.0 } else { 0.55 + i as f64 / last as f64 * 0.35 }) }
                     }
                 }
@@ -103,16 +120,6 @@ pub fn Finance() -> Element {
     types.sort_by(|a, b| b.1.total_cmp(&a.1));
     let all_types = types.iter().map(|x| x.1).sum::<f64>().max(1.0);
     let parts: Vec<(&str, f64, &str, &str)> = [("Received", income, "ok", "bg-ok"), ("Pending", stats.n("pendingPayments"), "warn", "bg-warn"), ("Overdue", stats.n("overduePayments"), "bad", "bg-bad")].into_iter().filter(|x| x.1 > 0.0).collect();
-    let whole: f64 = parts.iter().map(|x| x.1).sum();
-    // a ring of parts with a small gap between them
-    let mut from = 0.0;
-    let ring = parts.iter().map(|x| {
-        let to = from + x.1 / whole * 100.0;
-        let end = if parts.len() > 1 { (to - 1.4).max(from) } else { to };
-        let s = format!("rgb(var(--{0})) {from}% {end}%, rgb(var(--card)) {end}% {to}%", x.2);
-        from = to;
-        s
-    }).collect::<Vec<_>>().join(", ");
     let best = children(&stats, "revenueByClient");
     let top = best.first().map_or(1.0, |c| c.n("total_revenue"));
 
@@ -140,7 +147,8 @@ pub fn Finance() -> Element {
                             div { class: "text-end", p { class: "kicker", {t(now)} } p { class: "font-display font-extrabold text-ink text-lg", {fmt::money(current)} } }
                         }
                     }
-                    Chart { data, days: by == "day" }
+                    // another period is another chart, whose bars grow again
+                    for by in [by.clone()] { Chart { key: "{by}", data: data.clone(), days: by == "day" } }
                 }
                 div { class: "surface p-7 flex flex-col",
                     h3 { class: "font-display text-xl font-extrabold tracking-tight text-ink", {t("byServiceType")} }
@@ -155,7 +163,7 @@ pub fn Finance() -> Element {
                     }
                     if !parts.is_empty() {
                         div { class: "flex items-center gap-5 mt-6 pt-6 border-t border-line/60",
-                            div { class: "w-[104px] h-[104px] shrink-0 rounded-full grid place-items-center", style: "background-image:conic-gradient({ring})", div { class: "w-[72px] h-[72px] rounded-full bg-card" } }
+                            Ring { parts: parts.iter().map(|x| (x.2, x.1)).collect::<Vec<_>>() }
                             div { class: "space-y-2 flex-1 min-w-0", for (name, v, _, dot) in parts { div { key: "{name}", class: "flex items-center gap-2 text-[13px]", span { class: "w-2.5 h-2.5 rounded-full {dot}" } span { class: "text-ink-2 flex-1", {t(name)} } span { class: "font-bold text-ink", {fmt::money_short(v)} } } } }
                         }
                     }
@@ -166,7 +174,7 @@ pub fn Finance() -> Element {
                     h3 { class: "font-display text-xl font-extrabold tracking-tight text-ink mb-5", {t("topClients")} }
                     div { class: "grid grid-cols-3 xl:grid-cols-5 gap-4",
                         for (i, c) in best.into_iter().take(5).enumerate() {
-                            div { key: "{c.id()}", class: "p-4 rounded-2xl bg-soft relative overflow-hidden",
+                            div { key: "{c.id()}", class: "item-in p-4 rounded-2xl bg-soft relative overflow-hidden",
                                 span { class: "absolute top-3 end-4 font-display text-3xl font-extrabold text-ink/5", "#{i + 1}" }
                                 ClientAvatar { row: find(&clients, c.id()).unwrap_or(c.clone()), size: 40.0, rounded: "rounded-xl" }
                                 p { class: "font-semibold text-sm text-ink mt-3 truncate", {c.s("full_name").to_owned()} }

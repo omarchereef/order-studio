@@ -179,7 +179,7 @@ fn Spotlight(p: R, onopen: EventHandler<i64>) -> Element {
     let progress = p.n("progress");
     let when = match fmt::days_until(p.s("deadline")) { None => t("noDeadline"), Some(0) => t("dueToday"), Some(d) if d < 0 => tr!("overdueBy", n = -d), Some(d) => tr!("dueIn", n = d) };
     rsx! {
-        div { onclick: move |_| onopen.call(id), class: "relative overflow-hidden rounded-3xl hero-gradient text-white p-8 cursor-pointer shadow-glow group min-h-[260px] flex flex-col transition-transform duration-300 hover:-translate-y-0.5",
+        div { onclick: move |_| onopen.call(id), class: "transition-transform duration-300 hover:-translate-y-[3px] relative overflow-hidden rounded-3xl hero-gradient text-white p-8 cursor-pointer shadow-glow group min-h-[260px] flex flex-col transition-transform duration-300 hover:-translate-y-0.5",
             if p.b("image_url") { Picture { url: p.s("image_url"), width: 900, class: "absolute inset-0 w-full h-full object-cover opacity-25" } }
             div { class: "relative flex items-center gap-2",
                 span { class: "h-6 px-2.5 rounded-full bg-white/15 text-[10px] font-bold uppercase tracking-[0.14em] flex items-center", {t("spotlight")} }
@@ -189,7 +189,7 @@ fn Spotlight(p: R, onopen: EventHandler<i64>) -> Element {
             if p.b("description") { p { class: "relative text-white/75 mt-2 max-w-lg line-clamp-2 text-[15px]", {p.s("description").to_owned()} } }
             div { class: "relative mt-auto pt-7",
                 div { class: "flex justify-between text-sm mb-2", span { class: "text-white/80", {t("projectProgress")} } span { class: "font-bold", "{progress}%" } }
-                div { class: "h-2 rounded-full bg-white/15 overflow-hidden", div { class: "h-full rounded-full bg-white", style: "width:{progress}%" } }
+                div { class: "h-2 rounded-full bg-white/15 overflow-hidden", div { class: "fill-in h-full rounded-full bg-white transition-[width] duration-500", style: "width:{progress}%" } }
                 div { class: "flex items-center justify-between mt-5",
                     div { class: "flex items-center gap-2.5", ClientAvatar { row: p.clone(), size: 30.0, ring: true } span { class: "text-sm font-medium text-white/90", {p.s("client_name").to_owned()} } }
                     span { class: "flex items-center gap-1.5 text-sm text-white/85", Icon { n: "calendar-days", s: 15.0 } "{when}" Icon { n: "arrow-up-right", class: "ms-2 rtl:-scale-x-100" } }
@@ -227,7 +227,7 @@ fn StatusBoard(list: Vec<R>, columns: Vec<String>, onopen: EventHandler<i64>) ->
                                         let (id, was) = (p.id(), status.clone());
                                         rsx! {
                                             Movable { key: "{id}", kind: "project", id, ondrop: move |()| { let to = over.take(); if !to.is_empty() && to != was { set_status(id, &to) } },
-                                                div { onclick: move |_| if real_click() { onopen.call(id) }, class: "group bg-card rounded-2xl p-4 shadow-soft cursor-grab transition-shadow hover:shadow-lift dark:ring-1 dark:ring-line/60",
+                                                div { onclick: move |_| if real_click() { onopen.call(id) }, class: "card-in group bg-card rounded-2xl p-4 shadow-soft cursor-grab transition-shadow hover:shadow-lift dark:ring-1 dark:ring-line/60",
                                                     div { class: "flex items-center justify-between mb-2.5", PriorityTag { value: priority(&p) } if status == "Completed" { Icon { n: "check-circle-2", class: "text-ok" } } }
                                                     p { class: "font-display font-bold text-ink leading-snug", class: if status == "Completed" { "line-through" }, {p.s("title").to_owned()} }
                                                     p { class: "text-xs text-ink-3 mt-0.5 truncate", {p.s("client_name").to_owned()} }
@@ -368,7 +368,7 @@ pub fn Projects() -> Element {
                             for (icon, tone, value, text) in status_line {
                                 div { key: "{icon}", class: "flex items-center gap-4",
                                     div { class: "w-12 h-12 rounded-2xl grid place-items-center {pill(tone)}", Icon { n: icon, s: 21.0 } }
-                                    div { p { class: "font-display text-2xl font-extrabold text-ink leading-none", "{value}" } p { class: "text-[13px] text-ink-2 mt-1", "{text}" } }
+                                    div { p { class: "font-display text-2xl font-extrabold text-ink leading-none", Count { text: value } } p { class: "text-[13px] text-ink-2 mt-1", "{text}" } }
                                 }
                             }
                         }
@@ -441,7 +441,7 @@ pub fn ProjectDrawer(id: i64, onclose: EventHandler<()>) -> Element {
                 div { class: "surface p-5",
                     div { class: "flex items-end justify-between mb-3",
                         div { p { class: "kicker", {t("progress")} } p { class: "text-sm text-ink-2 mt-1", {tr!("tasksOf", a = done, b = list.len())} } }
-                        p { class: "font-display text-4xl font-extrabold text-brand-ink", "{progress}%" }
+                        p { class: "font-display text-4xl font-extrabold text-brand-ink", Count { text: "{progress}%" } }
                     }
                     Progress { value: progress as f64, height: "h-2.5" }
                 }
@@ -457,7 +457,7 @@ pub fn ProjectDrawer(id: i64, onclose: EventHandler<()>) -> Element {
                     div { class: "space-y-2",
                         if list.is_empty() { p { class: "text-sm text-ink-3 p-4 rounded-2xl bg-soft text-center", {t("noTasksYet")} } }
                         for x in list.into_iter().take(8) {
-                            div { key: "{x.id()}", class: "flex items-center gap-3 p-3 rounded-2xl bg-card",
+                            div { key: "{x.id()}", class: "item-in flex items-center gap-3 p-3 rounded-2xl bg-card",
                                 TaskCheck { checked: x.b("completed"), disabled: locked, onchange: { let x = x.clone(); move |()| toggle_task(&x) } }
                                 span { class: "flex-1 text-sm font-medium truncate", class: if x.b("completed") { "line-through text-ink-3" } else { "text-ink" }, {x.s("title").to_owned()} }
                                 span { class: "text-[11px]", Due { date: x.s("due_date"), done: x.b("completed") } }
@@ -480,7 +480,7 @@ pub fn ProjectDrawer(id: i64, onclose: EventHandler<()>) -> Element {
 #[component]
 fn Card(#[props(default, into)] title: String, #[props(default, into)] icon: String, action: Option<Element>, #[props(default, into)] class: String, children: Element) -> Element {
     rsx! {
-        section { class: "surface p-6 {class}",
+        section { class: "item-in surface p-6 {class}",
             if !title.is_empty() {
                 div { class: "flex items-center justify-between mb-5",
                     h3 { class: "font-display font-extrabold text-lg tracking-tight text-ink flex items-center gap-2.5", Icon { n: icon, s: 18.0, class: "text-brand-ink" } "{title}" }
@@ -586,7 +586,7 @@ pub fn ProjectPage(id: i64) -> Element {
                                 p { class: "font-display text-xl font-bold text-ink mt-1.5", if let Some(x) = todo.first() { {x.s("title").to_owned()} } else { {t(if done.is_empty() { "noTasksYet" } else { "allTasksDone" })} } }
                                 if !todo.is_empty() { p { class: "text-xs text-ink-3 mt-0.5", {t("nextMilestone")} } }
                             }
-                            p { class: "font-display text-5xl font-extrabold text-brand-ink tracking-tight", "{progress}%" }
+                            p { class: "font-display text-5xl font-extrabold text-brand-ink tracking-tight", Count { text: "{progress}%" } }
                         }
                         Progress { value: progress, height: "h-3", class: "mt-5", bar: if status == "Completed" { "bg-ok" } else { "" } }
                         div { class: "flex justify-between text-xs text-ink-3 mt-3", span { {tr!("nCompleted", n = done.len())} } span { {tr!("nRemaining", n = todo.len())} } }

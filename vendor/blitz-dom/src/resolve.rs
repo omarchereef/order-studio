@@ -76,7 +76,11 @@ impl BaseDocument {
         self.flush_pending_device_changes();
 
         // we need to resolve stylist first since it will need to drive our layout bits
-        self.resolve_stylist(current_time_for_animations);
+        // Order Studio: the first picture of a new screen takes long, and its animations were half over when the second
+        // one was drawn. No picture moves them further than 40 ms, so that they are seen from their start.
+        let step = (current_time_for_animations - self.animation_clock.0).clamp(0.0, 0.04);
+        self.animation_clock = (current_time_for_animations, self.animation_clock.1 + step);
+        self.resolve_stylist(self.animation_clock.1);
         timer.record_time("style");
 
         // Non-incremental mode is "every node is damaged every frame": mark the

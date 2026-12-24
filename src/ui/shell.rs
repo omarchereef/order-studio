@@ -97,7 +97,12 @@ fn Screen() -> Element {
 /// The windows that any screen can open to add or change something.
 #[component]
 fn Editors() -> Element {
-    let Some(Editor { kind, item, preset }) = EDITOR.read().clone() else { return VNode::empty() };
+    use_context_provider(|| InEditor);
+    let Some(Editor { id, kind, item, preset }) = EDITOR.read().clone() else { return VNode::empty() };
+    // a list of one, so that another editor starts afresh
+    rsx! { for id in [id] { Fragment { key: "{id}", {editor(kind, item.clone(), preset.clone())} } } }
+}
+fn editor(kind: &str, item: Option<R>, preset: crate::value::Row) -> Element {
     match kind {
         "project" => rsx! { projects::ProjectEditor { item, preset } },
         "client" => rsx! { clients::ClientEditor { item } },
@@ -158,6 +163,8 @@ fn SideBar() -> Element {
     let small = collapsed.on();
     let ws = workspace();
     let path = route();
+    let sections: Vec<_> = sections_of(&ws).iter().filter_map(|k| section_of(k)).collect();
+    let current = |at: &str| if at == "/" { path == "/" } else { path.starts_with(at) };
     let mut open = use_signal(|| false);
     let foot = "w-full flex items-center gap-3.5 h-11 px-4 rounded-2xl text-[14px] font-semibold hover:text-ink hover:bg-card/60 dark:hover:bg-raised/40 transition-colors";
     let new: Vec<(&str, &str, String)> = [
@@ -168,14 +175,18 @@ fn SideBar() -> Element {
     rsx! {
         aside { class: "flex flex-col shrink-0 h-full bg-side px-4 py-5 relative z-30 transition-[width] duration-300", style: if small { "width:92px" } else { "width:272px" },
             spaces::Switcher { small }
-            nav { class: "mt-4 space-y-1 overflow-y-auto min-h-0 -mx-1 px-1 pb-2 no-scrollbar",
-                for s in sections_of(&ws).iter().filter_map(|k| section_of(k)) {
+            nav { class: "relative mt-4 flex flex-col gap-1 overflow-y-auto min-h-0 -mx-1 px-1 pb-2 no-scrollbar",
+                // the light behind the current section slides from one to the next
+                if let Some(at) = sections.iter().position(|s| current(s.path)) {
+                    div { class: "absolute inset-x-1 top-0 h-11 rounded-2xl bg-card shadow-soft dark:bg-raised dark:shadow-none transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)]", style: "transform:translateY({at * 48}px)" }
+                }
+                for s in sections {
                     {
-                        let on = if s.path == "/" { path == "/" } else { path.starts_with(s.path) };
+                        let on = current(s.path);
                         rsx! {
                             div { key: "{s.key}", title: if small { label(s.key) }, onclick: move |_| go(s.path),
-                                class: "relative flex items-center gap-3.5 h-11 px-4 rounded-2xl text-[15px] font-semibold transition-colors duration-200 group cursor-pointer",
-                                class: if on { "text-brand-ink bg-card shadow-soft dark:bg-raised dark:shadow-none" } else { "text-ink-2 hover:text-ink hover:bg-card/60 dark:hover:bg-raised/40" },
+                                class: "relative shrink-0 flex items-center gap-3.5 h-11 px-4 rounded-2xl text-[15px] font-semibold transition-colors duration-200 group cursor-pointer",
+                                class: if on { "text-brand-ink" } else { "text-ink-2 hover:text-ink hover:bg-card/60 dark:hover:bg-raised/40" },
                                 Icon { n: s.icon, s: 20.0, class: "shrink-0 transition-transform duration-200 group-hover:scale-110" }
                                 if !small { span { class: "truncate", {label(s.key)} } }
                             }
@@ -185,7 +196,7 @@ fn SideBar() -> Element {
             }
             div { class: "mt-auto space-y-3",
                 Popover { open, width: 230.0, wrap: "flex w-full",
-                    trigger: rsx! { button { class: "btn btn-primary w-full h-12 text-[15px] rounded-2xl", class: if small { "px-0" }, Icon { n: "plus", s: 19.0 } if !small { {t("createNew")} } } },
+                    trigger: rsx! { button { class: "btn btn-primary w-full h-12 text-[15px] rounded-2xl hover:-translate-y-0.5", class: if small { "px-0" }, Icon { n: "plus", s: 19.0 } if !small { {t("createNew")} } } },
                     MenuLabel { {t("create")} }
                     for (kind, icon, text) in new { MenuItem { key: "{kind}", icon, onclick: move |_| { open.set(false); create(kind); }, "{text}" } }
                 }
@@ -215,7 +226,7 @@ fn TopBar() -> Element {
                 updates::UpdateBadge {}
                 Support {}
                 Notifications {}
-                button { class: "btn btn-ghost btn-icon h-10 w-10", title: t(if dark() { "lightMode" } else { "darkMode" }), onclick: move |_| set_dark(!dark()), Icon { n: if dark() { "sun" } else { "moon" }, s: 19.0 } }
+                button { class: "btn btn-ghost btn-icon h-10 w-10", title: t(if dark() { "lightMode" } else { "darkMode" }), onclick: move |_| set_dark(!dark()), for icon in [if dark() { "sun" } else { "moon" }] { span { key: "{icon}", class: "turn-in", Icon { n: icon, s: 19.0 } } } }
                 Popover { open: langs, width: 190.0, end: true,
                     trigger: rsx! { button { class: "btn btn-ghost h-10 px-2.5 gap-1.5", Icon { n: "languages", s: 18.0 } span { class: "text-xs font-bold", {LANGUAGES.iter().find(|l| l.0 == code).map_or("", |l| l.2)} } } },
                     for (c, text, _) in LANGUAGES { MenuItem { key: "{c}", active: c == code, onclick: move |_| { langs.set(false); set_lang(c); }, "{text}" } }
@@ -296,7 +307,7 @@ fn Notifications() -> Element {
             trigger: rsx! {
                 button { class: "relative btn btn-ghost btn-icon h-10 w-10", class: if open() { "bg-raised text-ink" }, title: t("notifications"),
                     Icon { n: "bell", s: 19.0 }
-                    if unread > 0 { span { class: "absolute top-1.5 end-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-bad text-white text-[10px] font-bold grid place-items-center ring-2 ring-canvas", if unread > 99 { "99+" } else { "{unread}" } } }
+                    if unread > 0 { span { class: "spring-in absolute top-1.5 end-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-bad text-white text-[10px] font-bold grid place-items-center ring-2 ring-canvas", if unread > 99 { "99+" } else { "{unread}" } } }
                 }
             },
             div { class: "px-2.5 pt-1.5 pb-2 flex items-center justify-between", p { class: "font-display font-bold text-ink", {t("notifications")} } span { class: "text-[11px] text-ink-3", {t("next48h")} } }
