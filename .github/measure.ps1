@@ -22,9 +22,10 @@ function Click($x, $y) { [W]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Mill
 function Wheel($n, $d) { foreach ($i in 1..$n) { [W]::mouse_event(0x800, 0, 0, $d, 0); Start-Sleep -Milliseconds 40 } }
 function Sweep { foreach ($i in 0..60) { [W]::SetCursorPos([int]($S.Width * (0.25 + 0.011 * $i)), [int]($S.Height * (0.35 + 0.006 * $i))) | Out-Null; Start-Sleep -Milliseconds 16 } }
 function Use-App($name) {
-  Stop-App; Start-Process $exe; $w = Wait-Window; Start-Sleep 6
-  (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2; $w = Wait-Window; [W]::ShowWindow($w.MainWindowHandle, 9) | Out-Null; Start-Sleep 1
-  [W]::ShowWindow($w.MainWindowHandle, 3) | Out-Null; [W]::SetForegroundWindow($w.MainWindowHandle) | Out-Null; Start-Sleep 4
+  Stop-App; Start-Process $exe; $null = Wait-Window; Start-Sleep 6; $w = Wait-Window
+  Get-Process WindowsTerminal, conhost, cmd -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { [W]::ShowWindow($_.MainWindowHandle, 6) | Out-Null }
+  "window: $($w.MainWindowTitle)" | Tee-Object -Append out/results.txt
+  [W]::ShowWindow($w.MainWindowHandle, 3) | Out-Null; [W]::SetForegroundWindow($w.MainWindowHandle) | Out-Null; Start-Sleep 2; Click ([int]($S.Width * 0.5)) 18; Start-Sleep 2; Shot "$name-start"
   Say "$name start"
   $pages = [ordered]@{ dashboard = 146; notes = 194; projects = 242; boards = 290; tasks = 338; clients = 386; map = 434; finance = 482; invoices = 530 }
   foreach ($round in 1..3) {
@@ -42,12 +43,15 @@ function Use-App($name) {
     if ($what -eq 'scroll') { Click 100 386; Start-Sleep 2; [W]::SetCursorPos([int]($S.Width * 0.6), [int]($S.Height * 0.6)) | Out-Null }
     $f = Start-Process python ".github/flicker.py $name-$what 6" -NoNewWindow -PassThru -RedirectStandardOutput "out/f.txt"
     Start-Sleep 2
-    if ($what -eq 'mapsweep') { Sweep; Sweep } elseif ($what -eq 'scroll') { Wheel 20 -120; Wheel 20 120 } elseif ($what -eq 'pages') { foreach ($y in 482, 242, 146) { Click 100 $y; Start-Sleep -Milliseconds 1100 } }
+    if ($what -eq 'mapsweep') { foreach ($y in 0.40, 0.62, 0.8) { foreach ($i in 0..45) { [W]::SetCursorPos([int]($S.Width * (0.2 + 0.015 * $i)), [int]($S.Height * $y)) | Out-Null; Start-Sleep -Milliseconds 25 } } } elseif ($what -eq 'scroll') { Wheel 20 -120; Wheel 20 120 } elseif ($what -eq 'pages') { foreach ($y in 482, 242, 146) { Click 100 $y; Start-Sleep -Milliseconds 1100 } }
     $f.WaitForExit(); Get-Content out/f.txt | Tee-Object -Append out/results.txt
   } }
 "" | Out-Null
 Run (Get-ChildItem dist/portable -Recurse -Filter OrderStudio.exe).FullName seed-demo
 python .github/bigdata.py "$roam\data"
+Run dist/old.exe /S; $null = Wait-Window; Start-Sleep 5
+Use-App old
+Stop-App
 Run dist/new.exe /S; $null = Wait-Window; Start-Sleep 5
 Use-App new
 Stop-App
