@@ -23,6 +23,7 @@ function Wheel($n, $d) { foreach ($i in 1..$n) { [W]::mouse_event(0x800, 0, 0, $
 function Sweep { foreach ($i in 0..60) { [W]::SetCursorPos([int]($S.Width * (0.25 + 0.011 * $i)), [int]($S.Height * (0.35 + 0.006 * $i))) | Out-Null; Start-Sleep -Milliseconds 16 } }
 function Use-App($name) {
   Stop-App; Start-Process $exe; $w = Wait-Window; Start-Sleep 6
+  (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2; $w = Wait-Window; [W]::ShowWindow($w.MainWindowHandle, 9) | Out-Null; Start-Sleep 1
   [W]::ShowWindow($w.MainWindowHandle, 3) | Out-Null; [W]::SetForegroundWindow($w.MainWindowHandle) | Out-Null; Start-Sleep 4
   Say "$name start"
   $pages = [ordered]@{ dashboard = 146; notes = 194; projects = 242; boards = 290; tasks = 338; clients = 386; map = 434; finance = 482; invoices = 530 }
@@ -47,9 +48,6 @@ function Use-App($name) {
 "" | Out-Null
 Run (Get-ChildItem dist/portable -Recurse -Filter OrderStudio.exe).FullName seed-demo
 python .github/bigdata.py "$roam\data"
-Run dist/old.exe /S; $null = Wait-Window; Start-Sleep 5
-Use-App old
-Stop-App
 Run dist/new.exe /S; $null = Wait-Window; Start-Sleep 5
 Use-App new
 Stop-App
